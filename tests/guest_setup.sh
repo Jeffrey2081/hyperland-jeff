@@ -1,0 +1,68 @@
+#!/bin/bash
+set -e
+
+echo "=== GUEST SETUP STAGE 1: SDDM ASTRONAUT THEME ==="
+
+# 1. Install swayosd if needed
+command -v swayosd-server >/dev/null 2>&1 || pacman -Sy --noconfirm swayosd
+
+# 2. Setup user config directories
+mkdir -p /home/jeff/.config/hypr \
+         /home/jeff/Pictures/Wallpapers/bing \
+         /home/jeff/.config/swayosd \
+         /home/jeff/.config/rofi \
+         /home/jeff/.config/mako \
+         /home/jeff/.config/waybar \
+         /home/jeff/.config/alacritty \
+         /home/jeff/.config/oh-my-posh \
+         /home/jeff/.config/fastfetch
+
+# 3. Assets: Wallpaper and avatar
+curl -fsSL http://10.0.2.2:8089/assets/wallpaper.png -o /home/jeff/.config/hypr/wallpaper.png
+cp /home/jeff/.config/hypr/wallpaper.png /home/jeff/Pictures/Wallpapers/bing/default.png
+ln -sf /home/jeff/Pictures/Wallpapers/bing/default.png /home/jeff/.config/hypr/current-wallpaper.jpg
+mkdir -p /usr/share/sddm/faces
+curl -fsSL http://10.0.2.2:8089/assets/face.png -o /usr/share/sddm/faces/jeff.face.icon
+cp /usr/share/sddm/faces/jeff.face.icon /home/jeff/.face.icon
+
+# 4. Dotfiles & configs
+curl -fsSL http://10.0.2.2:8089/configs/swayosd/style.css -o /home/jeff/.config/swayosd/style.css
+curl -fsSL http://10.0.2.2:8089/configs/rofi/config.rasi -o /home/jeff/.config/rofi/config.rasi
+curl -fsSL http://10.0.2.2:8089/configs/mako/config -o /home/jeff/.config/mako/config
+curl -fsSL http://10.0.2.2:8089/configs/waybar/config.jsonc -o /home/jeff/.config/waybar/config.jsonc
+curl -fsSL http://10.0.2.2:8089/configs/waybar/style.css -o /home/jeff/.config/waybar/style.css
+curl -fsSL http://10.0.2.2:8089/configs/hypr/hyprland.conf -o /home/jeff/.config/hypr/hyprland.conf
+curl -fsSL http://10.0.2.2:8089/configs/hypr/hyprland.lua -o /home/jeff/.config/hypr/hyprland.lua
+curl -fsSL http://10.0.2.2:8089/configs/hypr/hyprlock.conf -o /home/jeff/.config/hypr/hyprlock.conf
+curl -fsSL http://10.0.2.2:8089/configs/hypr/hypridle.conf -o /home/jeff/.config/hypr/hypridle.conf
+curl -fsSL http://10.0.2.2:8089/configs/alacritty/alacritty.toml -o /home/jeff/.config/alacritty/alacritty.toml
+curl -fsSL http://10.0.2.2:8089/configs/oh-my-posh/theme.omp.json -o /home/jeff/.config/oh-my-posh/theme.omp.json
+curl -fsSL http://10.0.2.2:8089/configs/fastfetch/config.jsonc -o /home/jeff/.config/fastfetch/config.jsonc
+curl -fsSL http://10.0.2.2:8089/configs/.zshrc -o /home/jeff/.zshrc
+chown -R jeff:jeff /home/jeff
+
+# 5. SDDM Astronaut theme
+mkdir -p /usr/share/sddm/themes
+if [ ! -d /usr/share/sddm/themes/sddm-astronaut-theme ]; then
+    git clone --depth=1 https://github.com/Keyitdev/sddm-astronaut-theme.git /usr/share/sddm/themes/sddm-astronaut-theme
+fi
+mkdir -p /usr/share/fonts/sddm-astronaut
+cp -r /usr/share/sddm/themes/sddm-astronaut-theme/Fonts/* /usr/share/fonts/sddm-astronaut/ 2>/dev/null || true
+fc-cache -f >/dev/null 2>&1 || true
+
+mkdir -p /etc/sddm.conf.d
+cat << "EOF" > /etc/sddm.conf.d/theme.conf
+[Theme]
+Current=sddm-astronaut-theme
+
+[General]
+InputMethod=qtvirtualkeyboard
+EOF
+
+rm -f /etc/sddm.conf.d/autologin.conf
+systemctl reset-failed sddm.service
+systemctl restart sddm
+
+echo "Waiting for SDDM Astronaut theme to initialize..."
+sleep 12
+echo "+++SDDM_READY+++"

@@ -1,0 +1,54 @@
+/* Frosted Glass macOS-inspired SwayOSD Styling */
+
+window#osd {
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(30, 34, 42, 0.78);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+window#osd #container {
+  margin: 14px 20px;
+}
+
+window#osd image,
+window#osd label {
+  color: #abb2bf;
+}
+
+window#osd progressbar:disabled,
+window#osd image:disabled {
+  opacity: 0.45;
+}
+
+window#osd progressbar,
+window#osd segmentedprogress {
+  min-height: 6px;
+  border-radius: 999px;
+  background: transparent;
+  border: none;
+}
+
+window#osd trough,
+window#osd segment {
+  min-height: inherit;
+  border-radius: inherit;
+  border: none;
+  background: rgba(76, 86, 106, 0.45);
+}
+
+window#osd progress,
+window#osd segment.active {
+  min-height: inherit;
+  border-radius: inherit;
+  border: none;
+  background: #81a1c1;
+}
+
+window#osd segment {
+  margin-left: 8px;
+}
+
+window#osd segment:first-child {
+  margin-left: 0;
+}

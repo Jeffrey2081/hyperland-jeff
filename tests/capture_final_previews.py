@@ -18,8 +18,12 @@ OVMF_CODE = "/usr/share/edk2/x64/OVMF_CODE.4m.fd"
 OVMF_VARS = os.path.join(WORK_DIR, "arch-OVMF_VARS.fd")
 SDDM_PPM = os.path.join(REPO_ROOT, "tests/sddm-astronaut-preview.ppm")
 SDDM_PNG = os.path.join(REPO_ROOT, "tests/sddm-astronaut-preview.png")
-DESKTOP_PPM = os.path.join(REPO_ROOT, "tests/desktop-final-preview.ppm")
+DESKTOP_PPM = os.path.join(REPO_ROOT, "tests/desktop-qemu.ppm")
 DESKTOP_PNG = os.path.join(REPO_ROOT, "tests/desktop-final-preview.png")
+SERIAL_LOG = "/tmp/qemu_serial_stage2.log"
+
+def strip_ansi(text):
+    return re.sub(r"\x1b(\[[0-9;?]*[a-zA-Z]|\].*?(\x07|\x1b\\)|\([a-zA-Z0-9])", "", text)
 
 def start_http_server():
     class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -32,8 +36,45 @@ def start_http_server():
     print("✓ Local HTTP payload server active on port 8089")
     return httpd
 
-def strip_ansi(text):
-    return re.sub(r"\x1b(\[[0-9;?]*[a-zA-Z]|\].*?(\x07|\x1b\\)|\([a-zA-Z0-9])", "", text)
+received_desktop = False
+
+def start_image_receiver():
+    global received_desktop
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(("0.0.0.0", 8090))
+    s.listen(1)
+    print("✓ Image receiver listening on port 8090")
+    
+    while not received_desktop:
+        try:
+            s.settimeout(2.0)
+            conn, addr = s.accept()
+        except socket.timeout:
+            continue
+        
+        data = bytearray()
+        while True:
+            chunk = conn.recv(65536)
+            if not chunk:
+                break
+            data.extend(chunk)
+        conn.close()
+        
+        if len(data) > 10000:
+            with open(DESKTOP_PNG, "wb") as f:
+                f.write(data)
+            try:
+                im = Image.open(DESKTOP_PNG)
+                colors = len(set(im.getdata()))
+                print(f"✓ Verified received desktop image: {im.size}, {colors} unique colors, {len(data)//1024} KB")
+                received_desktop = True
+                break
+            except Exception as e:
+                print(f"Warning: Corrupt image received ({len(data)} bytes): {e}")
+        else:
+            print(f"Warning: Received small data packet ({len(data)} bytes), waiting for valid image stream...")
+    s.close()
 
 def qemu_screendump(port, outfile):
     s = socket.socket()
@@ -56,11 +97,14 @@ def convert_ppm(ppm_path, png_path):
 
 def main():
     print("======================================================================")
-    print("    Capturing SDDM Astronaut Theme & Final Desktop Previews (1080p)   ")
+    print("  Capturing SDDM Astronaut Theme & Apple Polish Desktop (1080p)       ")
     print("======================================================================")
 
     httpd = start_http_server()
-    monitor_port = 55575
+    t_rx = threading.Thread(target=start_image_receiver, daemon=True)
+    t_rx.start()
+
+    monitor_port = 55578
 
     boot_cmd = [
         "qemu-system-x86_64",
@@ -79,16 +123,19 @@ def main():
     proc = subprocess.Popen(boot_cmd, stdin=slave_fd, stdout=slave_fd, stderr=slave_fd, close_fds=True)
     os.close(slave_fd)
 
+    log_f = open(SERIAL_LOG, "w")
     buffer = ""
     start = time.time()
     logged_in = False
     step = 0
 
     try:
-        while time.time() - start < 200:
-            r, _, _ = select.select([master_fd], [], [], 0.5)
+        while time.time() - start < 300:
+            r, _, _ = select.select([master_fd], [], [], 0.3)
             if r:
-                chunk = os.read(master_fd, 1024).decode("utf-8", "replace")
+                chunk = os.read(master_fd, 2048).decode("utf-8", "replace")
+                log_f.write(chunk)
+                log_f.flush()
                 buffer += chunk
                 clean = strip_ansi(buffer)
 
@@ -100,98 +147,50 @@ def main():
                     logged_in = True
                     buffer = ""
 
-                elif logged_in and step == 0 and "#" in clean:
+                elif logged_in and step == 0 and ("#" in clean or "~#" in clean or "arch-workstation" in clean):
                     step = 1
-                    print("-> Synchronizing all updated configs, wallpaper, avatar, and Oh My Posh...")
-                    sync_cmds = (
-                        # Install Oh My Posh
-                        "command -v oh-my-posh >/dev/null 2>&1 || curl -fsSL https://ohmyposh.dev/install.sh | bash -s -- -d /usr/local/bin\n"
-                        # Fetch wallpaper
-                        "mkdir -p /home/jeff/.config/hypr /home/jeff/Pictures/Wallpapers/bing\n"
-                        "curl -fsSL http://10.0.2.2:8089/assets/wallpaper.png -o /home/jeff/.config/hypr/wallpaper.png\n"
-                        "cp /home/jeff/.config/hypr/wallpaper.png /home/jeff/.config/hypr/wallpaper.jpg\n"
-                        "cp /home/jeff/.config/hypr/wallpaper.png /home/jeff/Pictures/Wallpapers/bing/default.png\n"
-                        "ln -sf /home/jeff/Pictures/Wallpapers/bing/default.png /home/jeff/.config/hypr/current-wallpaper.jpg\n"
-                        # Fetch avatar
-                        "mkdir -p /usr/share/sddm/faces\n"
-                        "curl -fsSL http://10.0.2.2:8089/assets/face.png -o /usr/share/sddm/faces/jeff.face.icon\n"
-                        "cp /usr/share/sddm/faces/jeff.face.icon /home/jeff/.face.icon\n"
-                        # Fetch configs
-                        "mkdir -p /home/jeff/.config/oh-my-posh /home/jeff/.config/fastfetch /home/jeff/.config/waybar /home/jeff/.config/alacritty\n"
-                        "curl -fsSL http://10.0.2.2:8089/configs/hypr/hyprland.conf -o /home/jeff/.config/hypr/hyprland.conf\n"
-                        "curl -fsSL http://10.0.2.2:8089/configs/hypr/hyprland.lua -o /home/jeff/.config/hypr/hyprland.lua\n"
-                        "curl -fsSL http://10.0.2.2:8089/configs/hypr/hyprpaper.conf -o /home/jeff/.config/hypr/hyprpaper.conf\n"
-                        "curl -fsSL http://10.0.2.2:8089/configs/hypr/hyprlock.conf -o /home/jeff/.config/hypr/hyprlock.conf\n"
-                        "curl -fsSL http://10.0.2.2:8089/configs/alacritty/alacritty.toml -o /home/jeff/.config/alacritty/alacritty.toml\n"
-                        "curl -fsSL http://10.0.2.2:8089/configs/oh-my-posh/theme.omp.json -o /home/jeff/.config/oh-my-posh/theme.omp.json\n"
-                        "curl -fsSL http://10.0.2.2:8089/configs/fastfetch/config.jsonc -o /home/jeff/.config/fastfetch/config.jsonc\n"
-                        "curl -fsSL http://10.0.2.2:8089/configs/waybar/config.jsonc -o /home/jeff/.config/waybar/config.jsonc\n"
-                        "curl -fsSL http://10.0.2.2:8089/configs/waybar/style.css -o /home/jeff/.config/waybar/style.css\n"
-                        "curl -fsSL http://10.0.2.2:8089/configs/.zshrc -o /home/jeff/.zshrc\n"
-                        # Fetch scripts
-                        "curl -fsSL http://10.0.2.2:8089/scripts/bing-wallpaper -o /usr/local/bin/bing-wallpaper && chmod +x /usr/local/bin/bing-wallpaper\n"
-                        "curl -fsSL http://10.0.2.2:8089/scripts/powermenu -o /usr/local/bin/powermenu && chmod +x /usr/local/bin/powermenu\n"
-                        "chown -R jeff:jeff /home/jeff\n"
-                        # Setup SDDM theme
-                        "mkdir -p /usr/share/sddm/themes\n"
-                        "[ -d /usr/share/sddm/themes/sddm-astronaut-theme ] || git clone --depth=1 https://github.com/Keyitdev/sddm-astronaut-theme.git /usr/share/sddm/themes/sddm-astronaut-theme\n"
-                        "mkdir -p /usr/share/fonts/sddm-astronaut && cp -r /usr/share/sddm/themes/sddm-astronaut-theme/Fonts/* /usr/share/fonts/sddm-astronaut/ 2>/dev/null || true\n"
-                        "fc-cache -f >/dev/null 2>&1 || true\n"
-                        "mkdir -p /etc/sddm.conf.d\n"
-                        "cat << \"EOF\" > /etc/sddm.conf.d/theme.conf\n[Theme]\nCurrent=sddm-astronaut-theme\n\n[General]\nInputMethod=qtvirtualkeyboard\nEOF\n"
-                        "rm -f /etc/sddm.conf.d/autologin.conf\n"
-                        "systemctl restart sddm\n"
-                        "echo SDDM_ASTRONAUT_LIVE\n"
-                    )
-                    os.write(master_fd, sync_cmds.encode("utf-8"))
+                    print("-> Executing guest Stage 1 script (SDDM Astronaut theme)...")
+                    os.write(master_fd, b"curl -fsSL http://10.0.2.2:8089/tests/guest_setup.sh | bash\n")
                     buffer = ""
 
-                elif step == 1 and "SDDM_ASTRONAUT_LIVE" in clean:
+                elif step == 1 and "+++SDDM_READY+++" in clean:
                     step = 2
-                    print("-> Waiting 12 seconds for SDDM Astronaut Theme + Avatar to render...")
-                    time.sleep(12)
-                    print("-> Capturing Stage 1: SDDM Astronaut Preview...")
+                    print("-> Capturing Stage 1: SDDM Astronaut Preview via QEMU screendump...")
+                    time.sleep(2)
                     qemu_screendump(monitor_port, SDDM_PPM)
                     buffer = ""
 
-                    # Now trigger Stage 2: Desktop with autologin and open Alacritty
-                    print("-> Triggering Hyprland autologin for user jeff...")
-                    autologin_cmds = (
-                        "cat << \"EOF\" > /etc/sddm.conf.d/autologin.conf\n[Autologin]\nUser=jeff\nSession=hyprland.desktop\nEOF\n"
-                        "systemctl restart sddm\n"
-                        "sleep 8\n"
-                        "SESSION_ID=$(loginctl list-sessions --no-legend 2>/dev/null | grep jeff | awk '{print $1}' | head -n 1)\n"
-                        "VT=$(loginctl show-session \"$SESSION_ID\" -p VTNr --value 2>/dev/null || echo '1')\n"
-                        "[ -n \"$VT\" ] && chvt \"$VT\" || chvt 1\n"
-                        "sleep 3\n"
-                        "WLD=$(ls /run/user/1000/wayland-* 2>/dev/null | grep -o 'wayland-[0-9]' | head -n 1 || echo 'wayland-0')\n"
-                        "echo \"[DEBUG] Session: $SESSION_ID, VT: $VT, Wayland: $WLD\"\n"
-                        "su - jeff -c \"XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=$WLD swaybg -i /home/jeff/.config/hypr/wallpaper.png -m fill &\"\n"
-                        "sleep 1\n"
-                        "su - jeff -c \"XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=$WLD alacritty -e zsh &\"\n"
-                        "sleep 8\n"
-                        "echo DESKTOP_STAGE_LIVE\n"
-                    )
-                    os.write(master_fd, autologin_cmds.encode("utf-8"))
+                    # Now trigger Stage 2: Desktop with autologin, swayosd, and open Alacritty
+                    print("-> Executing guest Stage 2 script (Hyprland autologin & desktop)...")
+                    os.write(master_fd, b"curl -fsSL http://10.0.2.2:8089/tests/guest_autologin.sh | bash\n")
 
-                elif step == 2 and "DESKTOP_STAGE_LIVE" in clean:
+                elif step == 2 and "+++DESKTOP_READY+++" in clean:
                     step = 3
-                    print("-> Capturing Stage 2: Final Hyprland Desktop Preview...")
+                    print("-> Stage 2 complete! Capturing QEMU screendump backup for desktop...")
                     time.sleep(2)
                     qemu_screendump(monitor_port, DESKTOP_PPM)
-                    print("-> Previews captured! Powering off VM...")
+                    time.sleep(2)
+                    print("-> Powering off VM...")
                     os.write(master_fd, b"poweroff\n")
                     break
 
-        proc.wait(timeout=30)
+        try:
+            proc.wait(timeout=15)
+        except Exception:
+            proc.kill()
     finally:
+        log_f.close()
         os.close(master_fd)
         if proc.poll() is None:
             proc.kill()
         httpd.shutdown()
 
     convert_ppm(SDDM_PPM, SDDM_PNG)
-    convert_ppm(DESKTOP_PPM, DESKTOP_PNG)
+    if not os.path.exists(DESKTOP_PNG) or os.path.getsize(DESKTOP_PNG) < 10000:
+        print("Converting QEMU screendump backup for desktop preview...")
+        convert_ppm(DESKTOP_PPM, DESKTOP_PNG)
+    elif os.path.exists(DESKTOP_PPM):
+        os.remove(DESKTOP_PPM)
     print("Done!")
 
 if __name__ == "__main__":

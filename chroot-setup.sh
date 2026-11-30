@@ -228,6 +228,7 @@ pacman -S --needed --noconfirm \
     wireplumber \
     pavucontrol \
     brightnessctl \
+    swayosd \
     playerctl \
     power-profiles-daemon \
     gst-plugins-good \

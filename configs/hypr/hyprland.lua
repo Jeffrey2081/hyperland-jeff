@@ -7,12 +7,12 @@
 
 hl.config({
     general = {
-        gaps_in  = 5,
-        gaps_out = 8,
-        border_size = 2,
+        gaps_in  = 6,
+        gaps_out = 12,
+        border_size = 1,
         col = {
-            active_border   = { colors = {"rgba(61afeeff)", "rgba(c678ddff)"}, angle = 45 },
-            inactive_border = "rgba(282c34ff)",
+            active_border   = "rgba(81a1c188)",
+            inactive_border = "rgba(4c566a33)",
         },
         layout = "dwindle",
         resize_on_border = false,
@@ -20,23 +20,23 @@ hl.config({
     },
 
     decoration = {
-        rounding       = 8,
+        rounding       = 12,
         rounding_power = 2,
-        active_opacity   = 0.98,
-        inactive_opacity = 0.90,
+        active_opacity   = 1.0,
+        inactive_opacity = 0.94,
 
         shadow = {
             enabled      = true,
-            range        = 14,
+            range        = 24,
             render_power = 3,
-            color        = 0x45000000,
+            color        = 0x990d1117,
         },
 
         blur = {
             enabled  = true,
-            size     = 6,
+            size     = 7,
             passes   = 3,
-            vibrancy = 0.1696,
+            vibrancy = 0.22,
         },
     },
 
@@ -98,8 +98,8 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP &")
     hl.exec_cmd("/usr/lib/hyprpolkitagent &")
     hl.exec_cmd("hyprctl setcursor Layan-white 24 &")
-    hl.exec_cmd("hyprpaper -c /home/jeff/.config/hypr/hyprpaper.conf &")
-    hl.exec_cmd("awww-daemon &")
+    hl.exec_cmd("swayosd-server &")
+    hl.exec_cmd("swaybg -i ~/.config/hypr/wallpaper.png -m fill &")
     hl.exec_cmd("/usr/local/bin/bing-wallpaper &")
     hl.exec_cmd("waybar -c /home/jeff/.config/waybar/config.jsonc -s /home/jeff/.config/waybar/style.css &")
     hl.exec_cmd("mako &")
@@ -170,13 +170,13 @@ hl.bind(mainMod .. " + ALT + down",  hl.dsp.exec_cmd("hyprctl dispatch resizeact
 hl.bind(mainMod .. " + ALT + up",    hl.dsp.exec_cmd("hyprctl dispatch resizeactive 0 -20"), { locked = true, repeating = true })
 hl.bind(mainMod .. " + ALT + left",  hl.dsp.exec_cmd("hyprctl dispatch resizeactive -20 0"), { locked = true, repeating = true })
 
--- Multimedia & Brightness Keys
-hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+"), { locked = true, repeating = true })
-hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),        { locked = true, repeating = true })
-hl.bind("XF86AudioMute",        hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),       { locked = true })
-hl.bind("XF86AudioMicMute",     hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),     { locked = true })
-hl.bind("XF86MonBrightnessUp",  hl.dsp.exec_cmd("brightnessctl set +5%"),                           { locked = true, repeating = true })
-hl.bind("XF86MonBrightnessDown",hl.dsp.exec_cmd("brightnessctl set 5%-"),                            { locked = true, repeating = true })
+-- Multimedia & Brightness Keys (SwayOSD with fallback)
+hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("swayosd-client --output-volume raise || wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+"), { locked = true, repeating = true })
+hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("swayosd-client --output-volume lower || wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),        { locked = true, repeating = true })
+hl.bind("XF86AudioMute",        hl.dsp.exec_cmd("swayosd-client --output-volume mute-toggle || wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),       { locked = true })
+hl.bind("XF86AudioMicMute",     hl.dsp.exec_cmd("swayosd-client --input-volume mute-toggle || wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),     { locked = true })
+hl.bind("XF86MonBrightnessUp",  hl.dsp.exec_cmd("swayosd-client --brightness raise || brightnessctl set +5%"),                           { locked = true, repeating = true })
+hl.bind("XF86MonBrightnessDown",hl.dsp.exec_cmd("swayosd-client --brightness lower || brightnessctl set 5%-"),                            { locked = true, repeating = true })
 hl.bind("XF86AudioPlay",        hl.dsp.exec_cmd("playerctl play-pause"),                             { locked = true })
 hl.bind("XF86AudioNext",        hl.dsp.exec_cmd("playerctl next"),                                   { locked = true })
 hl.bind("XF86AudioPrev",        hl.dsp.exec_cmd("playerctl previous"),                               { locked = true })

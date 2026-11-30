@@ -1,22 +1,24 @@
-/* Nordic / OneDark Slim Waybar Stylesheet */
+/* Nordic / OneDark Frosted Slim Waybar Stylesheet */
 
 * {
     font-family: "FiraCode Nerd Font", "JetBrainsMono Nerd Font", sans-serif;
     font-size: 11px;
-    font-weight: bold;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
     border: none;
     border-radius: 0;
     min-height: 0;
+    transition: all 0.2s ease;
 }
 
 window#waybar {
-    background-color: rgba(30, 34, 42, 0.85);
-    border-bottom: 1px solid rgba(76, 86, 106, 0.35);
+    background-color: rgba(30, 34, 42, 0.78);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     color: #abb2bf;
-    padding: 0 6px;
+    padding: 0 8px;
 }
 
-/* Base Pill Style for Modules */
+/* Base Frosted Pill Style for Modules */
 #custom-arch,
 #clock,
 #custom-notification,
@@ -28,33 +30,50 @@ window#waybar {
 #network,
 #bluetooth,
 #custom-power {
-    background-color: #282c34;
-    padding: 1px 8px;
+    background-color: rgba(40, 44, 52, 0.75);
+    padding: 1px 9px;
     margin: 2px 2px;
-    border-radius: 4px;
-    border: 1px solid rgba(62, 68, 82, 0.6);
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+#custom-arch:hover,
+#clock:hover,
+#custom-notification:hover,
+#custom-vm_status:hover,
+#wireplumber:hover,
+#memory:hover,
+#cpu:hover,
+#network:hover,
+#bluetooth:hover,
+#custom-power:hover {
+    background-color: rgba(62, 68, 82, 0.85);
+    border-color: rgba(255, 255, 255, 0.16);
 }
 
 /* Arch Linux Icon */
 #custom-arch {
     color: #61afef;
     font-size: 13px;
-    padding: 1px 7px;
+    padding: 1px 8px;
     margin-left: 4px;
 }
 #custom-arch:hover {
-    background-color: #3e4452;
+    background-color: rgba(97, 175, 239, 0.2);
+    border-color: #61afef;
 }
 
 /* Clock */
 #clock {
     color: #abb2bf;
+    font-weight: 600;
 }
 
 /* Notifications */
 #custom-notification {
     color: #e5c07b;
-    padding: 1px 6px;
+    padding: 1px 7px;
 }
 
 /* VM Status */
@@ -63,14 +82,15 @@ window#waybar {
 }
 #custom-vm_status.running {
     color: #98c379;
-    border-color: #98c379;
+    border-color: rgba(152, 195, 121, 0.5);
+    background-color: rgba(152, 195, 121, 0.15);
 }
 
 /* Center Workspaces Dot Indicators */
 #workspaces {
-    background-color: rgba(30, 34, 42, 0.6);
-    border: 1px solid rgba(76, 86, 106, 0.3);
-    padding: 1px 4px;
+    background-color: rgba(30, 34, 42, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 1px 6px;
     border-radius: 12px;
 }
 
@@ -79,7 +99,7 @@ window#waybar {
     color: #4c566a;
     font-size: 11px;
     background: transparent;
-    transition: all 0.2s ease;
+    transition: color 0.2s ease, transform 0.2s ease;
 }
 
 #workspaces button:hover {
@@ -102,8 +122,9 @@ window#waybar {
     color: #61afef;
 }
 #wireplumber.muted {
-    background-color: #e06c75;
-    color: #282c34;
+    background-color: rgba(224, 108, 117, 0.25);
+    border-color: #e06c75;
+    color: #e06c75;
 }
 
 #memory {
@@ -118,8 +139,9 @@ window#waybar {
     color: #98c379;
 }
 #network.disconnected {
-    background-color: #e06c75;
-    color: #282c34;
+    background-color: rgba(224, 108, 117, 0.25);
+    border-color: #e06c75;
+    color: #e06c75;
 }
 
 #bluetooth {
@@ -130,10 +152,11 @@ window#waybar {
 #custom-power {
     color: #e06c75;
     font-size: 12px;
-    padding: 1px 7px;
+    padding: 1px 8px;
     margin-right: 4px;
 }
 #custom-power:hover {
-    background-color: #e06c75;
-    color: #282c34;
+    background-color: rgba(224, 108, 117, 0.3);
+    border-color: #e06c75;
+    color: #ffffff;
 }

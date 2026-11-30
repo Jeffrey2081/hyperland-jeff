@@ -53,7 +53,7 @@ PACKAGES=(
     base base-devel linux linux-headers linux-firmware btrfs-progs snapper snap-pac grub-btrfs inotify-tools
     zram-generator networkmanager network-manager-applet reflector pacman-contrib grub efibootmgr git curl wget openssh man-db man-pages
     hyprland uwsm waybar rofi hyprpaper hyprlock hypridle hyprpolkitagent mako xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-utils xdg-user-dirs xorg-xwayland qt5-wayland qt6-wayland grim slurp satty wl-clipboard cliphist nwg-look
-    pipewire pipewire-pulse pipewire-alsa pipewire-jack wireplumber pavucontrol brightnessctl playerctl power-profiles-daemon gst-plugins-good gst-plugins-bad gst-plugins-ugly
+    pipewire pipewire-pulse pipewire-alsa pipewire-jack wireplumber pavucontrol brightnessctl swayosd playerctl power-profiles-daemon gst-plugins-good gst-plugins-bad gst-plugins-ugly
     chromium thunar tumbler ffmpegthumbnailer gvfs gvfs-mtp udisks2 ntfs-3g file-roller unzip 7zip alacritty mpv imv zathura zathura-pdf-mupdf flatpak papirus-icon-theme noto-fonts noto-fonts-cjk noto-fonts-emoji ttf-jetbrains-mono-nerd ttf-liberation otf-font-awesome
     zsh neovim btop fastfetch eza bat fzf zoxide ripgrep fd tealdeer
     qt6-svg qt6-virtualkeyboard qt6-multimedia-ffmpeg ttf-firacode-nerd code awww swaybg jq
