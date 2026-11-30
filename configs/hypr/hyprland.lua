@@ -91,14 +91,15 @@ hl.env("HYPRCURSOR_SIZE", "24")
 -------------------
 
 hl.on("hyprland.start", function ()
-    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
-    hl.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
-    hl.exec_cmd("/usr/lib/hyprpolkitagent")
-    hl.exec_cmd("hyprpaper")
-    hl.exec_cmd("waybar")
-    hl.exec_cmd("mako")
-    hl.exec_cmd("wl-paste --type text --watch cliphist store")
-    hl.exec_cmd("wl-paste --type image --watch cliphist store")
+    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP &")
+    hl.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP &")
+    hl.exec_cmd("/usr/lib/hyprpolkitagent &")
+    hl.exec_cmd("hyprpaper -c /home/jeff/.config/hypr/hyprpaper.conf &")
+    hl.exec_cmd("waybar -c /home/jeff/.config/waybar/config.jsonc -s /home/jeff/.config/waybar/style.css &")
+    hl.exec_cmd("mako &")
+    hl.exec_cmd("wl-paste --type text --watch cliphist store &")
+    hl.exec_cmd("wl-paste --type image --watch cliphist store &")
+    hl.exec_cmd("alacritty &")
 end)
 
 ---------------------
