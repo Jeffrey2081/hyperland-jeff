@@ -59,8 +59,8 @@ if command -v zoxide >/dev/null 2>&1; then
     alias cd="z"
 fi
 
-if command -v starship >/dev/null 2>&1; then
-    eval "$(starship init zsh)"
+if command -v oh-my-posh >/dev/null 2>&1; then
+    eval "$(oh-my-posh init zsh --config ~/.config/oh-my-posh/theme.omp.json)"
 fi
 
 # Show Fastfetch on new interactive terminal sessions

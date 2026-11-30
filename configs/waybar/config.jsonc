@@ -1,48 +1,39 @@
 {
   "layer": "top",
   "position": "top",
-  "height": 34,
-  "spacing": 6,
-  "margin-top": 6,
-  "margin-left": 10,
-  "margin-right": 10,
+  "height": 26,
+  "spacing": 4,
+  "margin": 0,
 
   "modules-left": [
-    "hyprland/workspaces",
-    "hyprland/window"
+    "custom/arch",
+    "clock",
+    "custom/notification",
+    "custom/vm_status"
   ],
 
   "modules-center": [
-    "clock"
+    "hyprland/workspaces"
   ],
 
   "modules-right": [
-    "custom/vm_status",
     "wireplumber",
+    "memory",
+    "cpu",
     "network",
     "bluetooth",
-    "power-profiles-daemon",
-    "battery",
-    "tray"
+    "custom/power"
   ],
 
-  "hyprland/workspaces": {
-    "disable-scroll": true,
-    "all-outputs": true,
-    "format": "{name}",
-    "on-click": "activate"
-  },
-
-  "hyprland/window": {
-    "format": "{}",
-    "max-length": 40,
-    "separate-outputs": true
+  "custom/arch": {
+    "format": "󰣇",
+    "tooltip": false,
+    "on-click": "rofi -show drun -theme ~/.config/rofi/config.rasi"
   },
 
   "clock": {
     "interval": 1,
-    "format": " {:%H:%M:%S}",
-    "format-alt": " {:%A, %B %d, %Y}",
+    "format": "{:%a %d %b  %I:%M %p}",
     "tooltip-format": "<tt><small>{calendar}</small></tt>",
     "calendar": {
       "mode": "year",
@@ -59,6 +50,25 @@
     }
   },
 
+  "custom/notification": {
+    "tooltip": false,
+    "format": "{icon}",
+    "format-icons": {
+      "notification": "󱅫",
+      "none": "󰂜",
+      "dnd-notification": "󰂛",
+      "dnd-none": "󰂛",
+      "inhibited-notification": "󱅫",
+      "inhibited-none": "󰂜",
+      "dnd-inhibited-notification": "󰂛",
+      "dnd-inhibited-none": "󰂛"
+    },
+    "return-type": "json",
+    "exec-if": "which makoctl",
+    "exec": "echo '{\"alt\": \"none\", \"tooltip\": \"Notifications\"}'",
+    "on-click": "makoctl dismiss -a"
+  },
+
   "custom/vm_status": {
     "format": "{}",
     "return-type": "json",
@@ -66,6 +76,26 @@
     "exec": "$HOME/.config/waybar/scripts/vm-status.sh",
     "on-click": "virt-manager",
     "tooltip": true
+  },
+
+  "hyprland/workspaces": {
+    "disable-scroll": true,
+    "all-outputs": true,
+    "format": "{icon}",
+    "format-icons": {
+      "1": "○",
+      "2": "○",
+      "3": "○",
+      "4": "○",
+      "5": "○",
+      "6": "○",
+      "active": "●",
+      "default": "○"
+    },
+    "persistent-workspaces": {
+      "*": [1, 2, 3, 4, 5, 6]
+    },
+    "on-click": "activate"
   },
 
   "wireplumber": {
@@ -76,51 +106,41 @@
     "scroll-step": 2
   },
 
+  "memory": {
+    "interval": 5,
+    "format": "󰍛 {used:0.2f} GiB",
+    "tooltip-format": "RAM: {used:0.2f} / {total:0.2f} GiB ({percentage}%)",
+    "on-click": "alacritty -e btop"
+  },
+
+  "cpu": {
+    "interval": 2,
+    "format": "󰘚 {usage}%",
+    "tooltip": true,
+    "on-click": "alacritty -e btop"
+  },
+
   "network": {
     "format-wifi": " {signalStrength}%",
     "format-ethernet": "󰈀 {ipaddr}",
     "format-disconnected": "󰤭 Offline",
     "tooltip-format": "{ifname}: {ipaddr}/{cidr} via {gwaddr}",
-    "on-click": "nm-connection-editor"
+    "on-click": "alacritty -e nmtui"
   },
 
   "bluetooth": {
     "format": " {status}",
     "format-connected": " {device_alias}",
     "format-connected-battery": " {device_alias} ({device_battery_percentage}%)",
+    "format-no-controller": "",
+    "format-disabled": "",
     "tooltip-format": "{controller_alias}\t{controller_address}\n\n{num_connections} connected",
-    "tooltip-format-connected": "{controller_alias}\t{controller_address}\n\n{num_connections} connected\n\n{device_enumerate}",
-    "tooltip-format-enumerate-connected": "{device_alias}\t{device_address}",
     "on-click": "blueman-manager"
   },
 
-  "power-profiles-daemon": {
-    "format": "{icon}",
-    "tooltip-format": "Power profile: {profile}\nDriver: {driver}",
-    "tooltip": true,
-    "format-icons": {
-      "default": "",
-      "performance": "",
-      "balanced": "",
-      "power-saver": ""
-    }
-  },
-
-  "battery": {
-    "states": {
-      "good": 80,
-      "warning": 30,
-      "critical": 15
-    },
-    "format": "{icon} {capacity}%",
-    "format-charging": "󰂄 {capacity}%",
-    "format-plugged": " {capacity}%",
-    "format-alt": "{icon} {time}",
-    "format-icons": ["󰂃", "󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"]
-  },
-
-  "tray": {
-    "icon-size": 16,
-    "spacing": 8
+  "custom/power": {
+    "format": "⏻",
+    "tooltip": false,
+    "on-click": "/usr/local/bin/powermenu"
   }
 }

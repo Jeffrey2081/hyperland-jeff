@@ -1,36 +1,37 @@
-# OneDark Alacritty Configuration
+# Nordic / OneDark Frosted Alacritty Configuration
 
 [window]
-padding = { x = 12, y = 12 }
-opacity = 0.95
+padding = { x = 14, y = 14 }
+dynamic_padding = true
+opacity = 0.78
 blur = true
 decorations = "none"
 
 [font]
-size = 11.0
+size = 11.5
 
 [font.normal]
-family = "JetBrainsMono Nerd Font"
+family = "FiraCode Nerd Font"
 style = "Regular"
 
 [font.bold]
-family = "JetBrainsMono Nerd Font"
+family = "FiraCode Nerd Font"
 style = "Bold"
 
 [font.italic]
-family = "JetBrainsMono Nerd Font"
+family = "FiraCode Nerd Font"
 style = "Italic"
 
 [colors.primary]
-background = "#282c34"
+background = "#1e222a"
 foreground = "#abb2bf"
 
 [colors.cursor]
-text = "#282c34"
+text = "#1e222a"
 cursor = "#61afef"
 
 [colors.normal]
-black   = "#282c34"
+black   = "#1e222a"
 red     = "#e06c75"
 green   = "#98c379"
 yellow  = "#e5c07b"
@@ -51,4 +52,4 @@ white   = "#ffffff"
 
 [colors.selection]
 text = "#abb2bf"
-background = "#3e4452"
+background = "#2e3440"

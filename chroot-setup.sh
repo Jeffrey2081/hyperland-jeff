@@ -257,8 +257,15 @@ pacman -S --needed --noconfirm \
     ttf-jetbrains-mono-nerd \
     ttf-liberation \
     otf-font-awesome \
+    ttf-firacode-nerd \
+    qt6-svg \
+    qt6-virtualkeyboard \
+    qt6-multimedia-ffmpeg \
+    code \
+    awww \
+    swaybg \
+    jq \
     zsh \
-    starship \
     neovim \
     btop \
     fastfetch \
@@ -388,9 +395,14 @@ su - "$SYS_USER" -c "
     rm -rf /tmp/yay-bin
 "
 
-# Install btrfs-assistant via yay
-echo "-> Installing btrfs-assistant GUI via yay..."
-su - "$SYS_USER" -c "yay -S --needed --noconfirm btrfs-assistant" || true
+# Install btrfs-assistant and aesthetic packages via yay
+echo "-> Installing AUR packages (btrfs-assistant, oh-my-posh-bin, waypaper, nordic-theme, layan-cursor-theme-git)..."
+su - "$SYS_USER" -c "yay -S --needed --noconfirm btrfs-assistant oh-my-posh-bin waypaper nordic-theme layan-cursor-theme-git" || true
+
+if ! command -v oh-my-posh >/dev/null 2>&1; then
+    echo "-> Installing Oh My Posh via official binary..."
+    curl -fsSL https://ohmyposh.dev/install.sh | bash -s -- -d /usr/local/bin || true
+fi
 
 # 13. Install Antigravity CLI (agy) as non-root user
 echo "-> Installing Antigravity CLI (agy) for user '$SYS_USER'..."
@@ -398,14 +410,45 @@ su - "$SYS_USER" -c "
     curl -fsSL https://antigravity.google/cli/install.sh | bash
 " || true
 
-# 14. Deploy Windows VM CLI and Desktop entries
-echo "-> Installing Windows VM quick-launcher and desktop entries..."
+# 14. Deploy Helper Scripts and Desktop entries
+echo "-> Installing helper scripts and desktop entries..."
 install -m 755 /root/arch-hyprland/scripts/windows-vm /usr/local/bin/windows-vm
+install -m 755 /root/arch-hyprland/scripts/bing-wallpaper /usr/local/bin/bing-wallpaper
+install -m 755 /root/arch-hyprland/scripts/powermenu /usr/local/bin/powermenu
 install -m 644 /root/arch-hyprland/assets/windows-vm.desktop /usr/share/applications/windows-vm.desktop
 install -m 644 /root/arch-hyprland/assets/windows-vm-install.desktop /usr/share/applications/windows-vm-install.desktop
 
-# 15. Deploy Dotfiles to Target User & Skeleton
-echo "-> Deploying OneDark dotfiles..."
+# 15. Configure SDDM Astronaut Theme and User Avatar
+echo "-> Installing and configuring Keyitdev/sddm-astronaut-theme..."
+mkdir -p /usr/share/sddm/themes
+if [ ! -d "/usr/share/sddm/themes/sddm-astronaut-theme" ]; then
+    git clone --depth=1 https://github.com/Keyitdev/sddm-astronaut-theme.git /usr/share/sddm/themes/sddm-astronaut-theme 2>/dev/null || true
+fi
+
+if [ -d "/usr/share/sddm/themes/sddm-astronaut-theme/Fonts" ]; then
+    mkdir -p /usr/share/fonts/sddm-astronaut
+    cp -r /usr/share/sddm/themes/sddm-astronaut-theme/Fonts/* /usr/share/fonts/sddm-astronaut/
+    fc-cache -f 2>/dev/null || true
+fi
+
+mkdir -p /etc/sddm.conf.d
+cat << 'EOF' > /etc/sddm.conf.d/theme.conf
+[Theme]
+Current=sddm-astronaut-theme
+
+[General]
+InputMethod=qtvirtualkeyboard
+EOF
+
+# Install Nordic Arch user avatar for SDDM
+mkdir -p /usr/share/sddm/faces
+if [ -f "/root/arch-hyprland/assets/face.png" ]; then
+    cp /root/arch-hyprland/assets/face.png "/usr/share/sddm/faces/${SYS_USER}.face.icon"
+    chmod 644 "/usr/share/sddm/faces/${SYS_USER}.face.icon"
+fi
+
+# 16. Deploy Dotfiles to Target User & Skeleton
+echo "-> Deploying Nordic / OneDark dotfiles..."
 USER_HOME="/home/$SYS_USER"
 mkdir -p "${USER_HOME}/.config"
 mkdir -p "/etc/skel/.config"
@@ -413,12 +456,34 @@ mkdir -p "/etc/skel/.config"
 # Copy configs
 cp -r /root/arch-hyprland/configs/* "${USER_HOME}/.config/"
 cp /root/arch-hyprland/configs/.zshrc "${USER_HOME}/.zshrc"
-cp /root/arch-hyprland/configs/starship.toml "${USER_HOME}/.config/starship.toml"
 
 # Also populate /etc/skel
 cp -r /root/arch-hyprland/configs/* /etc/skel/.config/
 cp /root/arch-hyprland/configs/.zshrc /etc/skel/.zshrc
-cp /root/arch-hyprland/configs/starship.toml /etc/skel/.config/starship.toml
+
+# User face avatar
+if [ -f "/root/arch-hyprland/assets/face.png" ]; then
+    cp /root/arch-hyprland/assets/face.png "${USER_HOME}/.face.icon"
+    cp /root/arch-hyprland/assets/face.png "/etc/skel/.face.icon"
+fi
+
+# Deploy Bing wallpaper directory and offline default
+mkdir -p "${USER_HOME}/Pictures/Wallpapers/bing"
+mkdir -p "/etc/skel/Pictures/Wallpapers/bing"
+if [ -f "/root/arch-hyprland/assets/wallpaper.png" ]; then
+    cp /root/arch-hyprland/assets/wallpaper.png "${USER_HOME}/Pictures/Wallpapers/bing/default.png"
+    cp /root/arch-hyprland/assets/wallpaper.png "/etc/skel/Pictures/Wallpapers/bing/default.png"
+fi
+ln -sf "${USER_HOME}/Pictures/Wallpapers/bing/default.png" "${USER_HOME}/.config/hypr/current-wallpaper.jpg" 2>/dev/null || true
+ln -sf "/etc/skel/Pictures/Wallpapers/bing/default.png" "/etc/skel/.config/hypr/current-wallpaper.jpg" 2>/dev/null || true
+
+# User systemd service & timer for bing-wallpaper
+mkdir -p "${USER_HOME}/.config/systemd/user/timers.target.wants"
+mkdir -p "/etc/skel/.config/systemd/user/timers.target.wants"
+cp /root/arch-hyprland/configs/systemd/user/bing-wallpaper.* "${USER_HOME}/.config/systemd/user/"
+cp /root/arch-hyprland/configs/systemd/user/bing-wallpaper.* "/etc/skel/.config/systemd/user/"
+ln -sf "${USER_HOME}/.config/systemd/user/bing-wallpaper.timer" "${USER_HOME}/.config/systemd/user/timers.target.wants/bing-wallpaper.timer" 2>/dev/null || true
+ln -sf "/etc/skel/.config/systemd/user/bing-wallpaper.timer" "/etc/skel/.config/systemd/user/timers.target.wants/bing-wallpaper.timer" 2>/dev/null || true
 
 # Ensure wallpaper path consistency (both .png and .jpg symlinked)
 ln -sf "${USER_HOME}/.config/hypr/wallpaper.png" "${USER_HOME}/.config/hypr/wallpaper.jpg" 2>/dev/null || true

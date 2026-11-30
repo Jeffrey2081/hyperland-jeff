@@ -168,30 +168,54 @@ In `agy`, type `/arch-troubleshooter` or describe an issue to diagnose and repai
 
 ---
 
+## SDDM Astronaut Theme & Desktop Aesthetics
+
+The workstation includes a themed login screen and desktop aesthetic:
+
+- **SDDM Login Theme**: Powered by [`sddm-astronaut-theme`](https://github.com/Keyitdev/sddm-astronaut-theme) with embedded virtual keyboard support (`qtvirtualkeyboard`) and custom Nordic Arch user avatar (`assets/face.png` deployed to `/usr/share/sddm/faces/$USER.face.icon` and `~/.face.icon`).
+- **Atmospheric Colonnade Wallpaper**: Moody 1920x1080 dark foggy blue-slate architectural colonnade wallpaper (`assets/wallpaper.png`, `#1b2631`, `#243442`, `#2e4053`) preloaded at boot via `swaybg`.
+- **Automated UHD Bing Wallpaper Rotator**: Systemd user timer (`bing-wallpaper.timer`) executing `/usr/local/bin/bing-wallpaper`. Fetches daily UHD/1080p images into `~/Pictures/Wallpapers/bing/`, maintains a rolling cache of 30 images, links `~/.config/hypr/current-wallpaper.jpg` for `hyprlock`, and allows manual cycling via `Super + W` and `Super + Shift + W`.
+- **Shell & Terminal**: Frosted translucent Alacritty (`opacity = 0.78`, `blur = true`, FiraCode Nerd Font) with Fastfetch ASCII logo and a two-line Oh My Posh prompt (`theme.omp.json` featuring `#61afef` directory path and `#98c379`/`#e06c75` status chevron `❯`).
+- **Slim Waybar**: 26px flush top bar (`rgba(30, 34, 42, 0.85)`) with dot workspace indicators (`●`/`○`), Arch launcher (`󰣇`), clock, notification count, smart VM pill, audio, memory, CPU, network, and power menu button (`⏻`).
+
+---
+
 ## Keybinding Cheat Sheet
 
 | Key Combination | Action |
 | :--- | :--- |
-| **Super + Return** | Open Alacritty terminal |
-| **Super + D** | Application launcher (Rofi) |
-| **Super + Tab** | Active window switcher (Rofi) |
-| **Super + V** | Clipboard history picker (`cliphist` + `rofi`) |
+| **Super + X** / **Super + Return** | Open Alacritty terminal (frosted translucent) |
+| **Super + Alt + C** | Launch Visual Studio Code (`code`) |
 | **Super + E** | Open Thunar file manager |
-| **Super + B** | Launch Chromium web browser |
+| **Super + R** | Application launcher (`rofi -show drun`) |
+| **Super + Tab** | Active window switcher (`rofi -show window`) |
+| **Super + V** | Clipboard history picker (`cliphist` + `rofi`) |
+| **Super + B** | Launch web browser |
 | **Super + Q** | Close focused window |
 | **Super + Space** | Toggle floating mode |
 | **Super + F** | Toggle fullscreen |
-| **Super + Shift + S** | Interactive screenshot with annotation (`grim` + `slurp` + `satty`) |
-| **Print** | Fullscreen screenshot with annotation |
-| **Super + L** | Lock workstation (`hyprlock`) |
-| **Super + Shift + E** | Exit Hyprland session |
-| **Super + 1..0** | Switch to workspace 1 through 10 |
-| **Super + Shift + 1..0** | Move focused window to workspace 1 through 10 |
+| **Super + Print** / **Print** | Interactive screenshot with annotation (`grim` + `slurp` + `satty`) |
+| **Super + Shift + L** | Lock workstation (`hyprlock`) |
+| **Super + Escape** / **Super + Shift + P** | Rofi Power Menu (`powermenu` - Lock, Suspend, Reboot, Shutdown, Logout) |
+| **Ctrl + Shift + Escape** | Launch Task Manager (`btop` in floating terminal) |
+| **Super + W** | Cycle to newest Bing daily wallpaper (`bing-wallpaper`) |
+| **Super + Shift + W** | Switch to random cached Bing wallpaper (`bing-wallpaper --random`) |
+| **Super + 1..6** | Switch to workspace 1 through 6 |
+| **Super + Shift + 1..6** | Move focused window to workspace 1 through 6 |
 | **Super + Left/Down/Up/Right** | Change window focus |
 | **XF86AudioRaiseVolume / Lower** | Adjust volume (`wpctl`) |
 | **XF86AudioMute** | Toggle audio mute (`wpctl`) |
 | **XF86MonBrightnessUp / Down** | Adjust display brightness (`brightnessctl`) |
 | **XF86AudioPlay / Next / Prev** | Control media playback (`playerctl`) |
+
+---
+
+## Visual Verification Artifacts
+
+End-to-end VM and container test artifacts are stored in `tests/`:
+
+- **SDDM Astronaut Login Screen**: [`tests/sddm-astronaut-preview.png`](file:///home/jeff/arch-hyprland/tests/sddm-astronaut-preview.png) (1920x1080, 20,989 unique colors, Astronaut theme + user avatar)
+- **Final Hyprland Desktop Preview**: [`tests/desktop-final-preview.png`](file:///home/jeff/arch-hyprland/tests/desktop-final-preview.png) (1920x1080, 3,733 unique colors, dark foggy colonnade wallpaper, flush dot-workspace Waybar, and frosted translucent Alacritty terminal running Fastfetch and Oh My Posh)
 
 ---
 
@@ -205,7 +229,7 @@ Run the verification test suite in an official Arch Linux container:
 This tests:
 1. `[multilib]` synchronization and package availability for all 131 dependencies.
 2. `bash -n` and `shellcheck` across all installer scripts.
-3. Syntax parsing for ZSH (`.zshrc`), TOML (`alacritty.toml`, `starship.toml`), JSONC (`waybar/config.jsonc`), and Hyprland keywords.
+3. Syntax parsing for ZSH (`.zshrc`), TOML (`alacritty.toml`), JSON/JSONC (`waybar/config.jsonc`, `theme.omp.json`, `fastfetch/config.jsonc`), and Hyprland keywords.
 4. Clean non-root `yay-bin` build and `agy` installation.
 5. SKILL.md YAML frontmatter validation.
 

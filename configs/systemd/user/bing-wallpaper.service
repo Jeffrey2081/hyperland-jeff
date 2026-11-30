@@ -1,0 +1,10 @@
+[Unit]
+Description=Fetch and apply daily Bing UHD wallpaper
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/bing-wallpaper
+
+[Install]
+WantedBy=graphical-session.target

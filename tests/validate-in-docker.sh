@@ -11,17 +11,17 @@ echo "    Running arch-hyprland Validation inside Docker (archlinux:latest) "
 echo "======================================================================"
 echo ""
 
-docker run --rm \
+docker run -i --rm \
     -v "${REPO_ROOT}:/workspace:ro" \
     -w /workspace \
-    archlinux:latest bash -c '
+    archlinux:latest bash << 'EOF'
 set -euo pipefail
 
 echo "=== [1/6] Enabling multilib and synchronizing pacman databases ==="
-cat << "EOF" >> /etc/pacman.conf
+cat << "CONF_EOF" >> /etc/pacman.conf
 [multilib]
 Include = /etc/pacman.d/mirrorlist
-EOF
+CONF_EOF
 sed -i "s/^#ParallelDownloads.*/ParallelDownloads = 10/" /etc/pacman.conf
 pacman -Sy --noconfirm >/dev/null
 
@@ -34,6 +34,8 @@ SCRIPTS=(
     setup.sh
     chroot-setup.sh
     scripts/windows-vm
+    scripts/bing-wallpaper
+    scripts/powermenu
     configs/waybar/scripts/vm-status.sh
     tests/test-in-qemu.sh
 )
@@ -53,7 +55,8 @@ PACKAGES=(
     hyprland uwsm waybar rofi hyprpaper hyprlock hypridle hyprpolkitagent mako xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-utils xdg-user-dirs xorg-xwayland qt5-wayland qt6-wayland grim slurp satty wl-clipboard cliphist nwg-look
     pipewire pipewire-pulse pipewire-alsa pipewire-jack wireplumber pavucontrol brightnessctl playerctl power-profiles-daemon gst-plugins-good gst-plugins-bad gst-plugins-ugly
     chromium thunar tumbler ffmpegthumbnailer gvfs gvfs-mtp udisks2 ntfs-3g file-roller unzip 7zip alacritty mpv imv zathura zathura-pdf-mupdf flatpak papirus-icon-theme noto-fonts noto-fonts-cjk noto-fonts-emoji ttf-jetbrains-mono-nerd ttf-liberation otf-font-awesome
-    zsh starship neovim btop fastfetch eza bat fzf zoxide ripgrep fd tealdeer
+    zsh neovim btop fastfetch eza bat fzf zoxide ripgrep fd tealdeer
+    qt6-svg qt6-virtualkeyboard qt6-multimedia-ffmpeg ttf-firacode-nerd code awww swaybg jq
     sddm
     qemu-desktop libvirt virt-manager virt-viewer dnsmasq iptables edk2-ovmf swtpm openbsd-netcat dmidecode virtiofsd firewalld
     docker docker-compose freerdp
@@ -84,13 +87,22 @@ echo "=== [5/6] Validating Dotfiles Syntax, Hyprland Keywords & SKILL.md Frontma
 echo "  -> Checking zsh syntax on .zshrc..."
 zsh -n configs/.zshrc
 
-echo "  -> Validating TOML files (alacritty.toml, starship.toml)..."
+echo "  -> Validating TOML files (alacritty.toml)..."
 python3 -c "
 import tomllib
-for f in [\"configs/alacritty/alacritty.toml\", \"configs/starship.toml\"]:
-    with open(f, \"rb\") as fp:
-        tomllib.load(fp)
-    print(f\"    ✓ Validated {f}\")
+with open('configs/alacritty/alacritty.toml', 'rb') as fp:
+    tomllib.load(fp)
+print('    ✓ Validated configs/alacritty/alacritty.toml')
+"
+
+echo "  -> Validating JSON/JSONC files (theme.omp.json, fastfetch/config.jsonc, waybar/config.jsonc)..."
+python3 -c "
+import json
+for f in ['configs/oh-my-posh/theme.omp.json', 'configs/waybar/config.jsonc', 'configs/fastfetch/config.jsonc']:
+    with open(f, 'r') as fp:
+        lines = [line for line in fp if not line.strip().startswith('//')]
+        json.loads(''.join(lines))
+    print(f'    ✓ Validated {f}')
 "
 
 echo "  -> Validating JSONC file (waybar/config.jsonc)..."
@@ -109,21 +121,21 @@ grep -q "no_hardware_cursors" configs/hypr/hardware.conf
 echo "    ✓ Validated native cursor { no_hardware_cursors = false } block"
 
 echo "  -> Validating YAML frontmatter on arch-troubleshooter/SKILL.md..."
-python3 -c "
-with open(\".gemini/config/skills/arch-troubleshooter/SKILL.md\", \"r\") as f:
+python3 -c '
+with open(".gemini/config/skills/arch-troubleshooter/SKILL.md", "r") as f:
     lines = f.readlines()
-assert lines[0].strip() == \"---\", \"Missing opening frontmatter delimiter\"
+assert lines[0].strip() == "---", "Missing opening frontmatter delimiter"
 end_idx = None
 for i in range(1, len(lines)):
-    if lines[i].strip() == \"---\\":
+    if lines[i].strip() == "---":
         end_idx = i
         break
-assert end_idx is not None, \"Missing closing frontmatter delimiter\"
-frontmatter = \"\".join(lines[1:end_idx])
-assert \"name: arch-troubleshooter\" in frontmatter
-assert \"description:\" in frontmatter
-print(\"    ✓ Validated SKILL.md YAML frontmatter\")
-"
+assert end_idx is not None, "Missing closing frontmatter delimiter"
+frontmatter = "".join(lines[1:end_idx])
+assert "name: arch-troubleshooter" in frontmatter
+assert "description:" in frontmatter
+print("    ✓ Validated SKILL.md YAML frontmatter")
+'
 
 echo "=== [6/6] Validating non-root yay-bin build and agy installation ==="
 useradd -m -s /bin/bash testbuilder
@@ -148,4 +160,4 @@ echo ""
 echo "======================================================================"
 echo "    ALL DOCKER CHECKS PASSED WITH ZERO ERRORS!                       "
 echo "======================================================================"
-'
+EOF

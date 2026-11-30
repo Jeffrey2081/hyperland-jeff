@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# powermenu: Rofi-based Power Management Menu for Wayland / Hyprland
+# ==============================================================================
+
+set -euo pipefail
+
+CHOSEN=$(printf "  Lock\n󰤄  Suspend\n󰜉  Reboot\n  Shutdown\n󰗼  Logout" | rofi -dmenu -i -p "Power" -theme ~/.config/rofi/config.rasi 2>/dev/null || echo "")
+
+case "$CHOSEN" in
+    *"Lock"*)
+        if command -v hyprlock >/dev/null 2>&1; then
+            hyprlock
+        fi
+        ;;
+    *"Suspend"*)
+        systemctl suspend
+        ;;
+    *"Reboot"*)
+        systemctl reboot
+        ;;
+    *"Shutdown"*)
+        systemctl poweroff
+        ;;
+    *"Logout"*)
+        if command -v hyprctl >/dev/null 2>&1; then
+            hyprctl dispatch exit
+        fi
+        ;;
+    *)
+        exit 0
+        ;;
+esac

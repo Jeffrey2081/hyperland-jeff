@@ -49,7 +49,7 @@ This system is a production-grade Arch Linux installation running Hyprland, Btrf
 - **App Launcher**: `~/.config/rofi/config.rasi`
 - **Terminal Emulator**: `~/.config/alacritty/alacritty.toml`
 - **Notification Daemon**: `~/.config/mako/config`
-- **Shell**: `~/.zshrc` and prompt `~/.config/starship.toml`
+- **Shell**: `~/.zshrc` and prompt `~/.config/oh-my-posh/theme.omp.json`
 
 ## System Operations Rules & Safety Guardrails
 1. **Never perform partial upgrades**: Always run `pacman -Syu` or `yay -Syu`. Never run `pacman -Sy <pkg>` without updating the full system.

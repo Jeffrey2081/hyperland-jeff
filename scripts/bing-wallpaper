@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# bing-wallpaper: Automated UHD Bing Wallpaper Fetcher, Rotator, and Setter
+# Supports:
+#   - Fetching official UHD Bing Daily Wallpapers with 1080p fallback
+#   - Caching up to 30 recent images in ~/Pictures/Wallpapers/bing/
+#   - Offline fallback to existing cached images or default offline colonnade
+#   - Instant random cycling (--random)
+#   - awww transitions with swaybg/hyprpaper fallbacks
+#   - Synchronization of ~/.config/hypr/current-wallpaper.jpg for hyprlock
+# ==============================================================================
+
+set -euo pipefail
+
+WALLPAPER_DIR="${HOME}/Pictures/Wallpapers/bing"
+HYPR_CURRENT="${HOME}/.config/hypr/current-wallpaper.jpg"
+DEFAULT_WALLPAPER="${WALLPAPER_DIR}/default.png"
+MAX_CACHED_WALLPAPERS=30
+
+mkdir -p "$WALLPAPER_DIR" "$(dirname "$HYPR_CURRENT")"
+
+# Ensure default offline wallpaper exists if available in system
+if [[ ! -f "$DEFAULT_WALLPAPER" ]]; then
+    if [[ -f "${HOME}/.config/hypr/wallpaper.png" ]]; then
+        cp "${HOME}/.config/hypr/wallpaper.png" "$DEFAULT_WALLPAPER"
+    elif [[ -f "/usr/share/backgrounds/arch-hyprland/wallpaper.png" ]]; then
+        cp "/usr/share/backgrounds/arch-hyprland/wallpaper.png" "$DEFAULT_WALLPAPER"
+    fi
+fi
+
+apply_wallpaper() {
+    local target="$1"
+    if [[ ! -f "$target" ]]; then
+        echo "Error: target wallpaper '$target' does not exist." >&2
+        return 1
+    fi
+
+    # Update symlink for hyprlock and other desktop tools
+    ln -sf "$target" "$HYPR_CURRENT"
+
+    # 1. Preferred backend: swaybg (universal wlr-layer-shell)
+    if command -v swaybg >/dev/null 2>&1; then
+        killall swaybg 2>/dev/null || true
+        swaybg -i "$target" -m fill >/dev/null 2>&1 &
+        echo "✓ Wallpaper applied via swaybg: $target"
+        return 0
+    fi
+
+    # 2. Secondary backend: awww / swww
+    if command -v awww >/dev/null 2>&1; then
+        if ! pgrep -x "awww-daemon" >/dev/null 2>&1; then
+            awww-daemon &
+            sleep 0.5
+        fi
+        if awww img "$target" --transition-type fade --transition-duration 1 >/dev/null 2>&1; then
+            echo "✓ Wallpaper applied via awww: $target"
+            return 0
+        fi
+    elif command -v swww >/dev/null 2>&1; then
+        if ! pgrep -x "swww-daemon" >/dev/null 2>&1; then
+            swww-daemon &
+            sleep 0.5
+        fi
+        if swww img "$target" --transition-type fade --transition-duration 1 >/dev/null 2>&1; then
+            echo "✓ Wallpaper applied via swww: $target"
+            return 0
+        fi
+    fi
+
+    # 3. Tertiary fallback: hyprctl hyprpaper
+    if command -v hyprctl >/dev/null 2>&1 && pgrep -x "hyprpaper" >/dev/null 2>&1; then
+        hyprctl hyprpaper preload "$target" 2>/dev/null || true
+        hyprctl hyprpaper wallpaper ",$target" 2>/dev/null || true
+        echo "✓ Wallpaper applied via hyprpaper: $target"
+        return 0
+    fi
+
+    echo "Notice: symlinked $HYPR_CURRENT to $target (no active Wayland wallpaper daemon running)."
+    return 0
+}
+
+fetch_bing_wallpapers() {
+    local api_url="https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=en-IN"
+    local json_response
+    json_response=$(curl -fsSL --connect-timeout 5 --max-time 10 "$api_url" 2>/dev/null || echo "")
+
+    if [[ -z "$json_response" ]]; then
+        echo "Network unavailable or Bing API unreachable. Using cached wallpapers."
+        return 0
+    fi
+
+    if ! command -v jq >/dev/null 2>&1; then
+        echo "Warning: jq is not installed. Skipping online fetch."
+        return 0
+    fi
+
+    # Parse images array
+    local count
+    count=$(echo "$json_response" | jq '.images | length' 2>/dev/null || echo "0")
+    if [[ "$count" -eq 0 ]]; then
+        return 0
+    fi
+
+    for ((i=0; i<count; i++)); do
+        local raw_url startdate title sanitized_title
+        raw_url=$(echo "$json_response" | jq -r ".images[$i].urlbase" 2>/dev/null || echo "")
+        startdate=$(echo "$json_response" | jq -r ".images[$i].startdate" 2>/dev/null || echo "")
+        title=$(echo "$json_response" | jq -r ".images[$i].title" 2>/dev/null || echo "")
+        
+        if [[ -z "$raw_url" || "$raw_url" == "null" ]]; then
+            continue
+        fi
+
+        sanitized_title=$(echo "$title" | tr -cd '[:alnum:]_-' | cut -c1-30)
+        local base_filename="${startdate}_${sanitized_title:-bing}"
+        local target_file="${WALLPAPER_DIR}/${base_filename}.jpg"
+
+        if [[ -f "$target_file" && -s "$target_file" ]]; then
+            continue
+        fi
+
+        local uhd_url="https://www.bing.com${raw_url}_UHD.jpg"
+        local fhd_url="https://www.bing.com${raw_url}_1920x1080.jpg"
+
+        # Try UHD first, fallback to 1080p
+        if curl -fsSL --connect-timeout 5 --max-time 15 "$uhd_url" -o "$target_file" 2>/dev/null; then
+            echo "Downloaded UHD Bing wallpaper: ${base_filename}.jpg"
+        else
+            if curl -fsSL --connect-timeout 5 --max-time 15 "$fhd_url" -o "$target_file" 2>/dev/null; then
+                echo "Downloaded 1080p Bing wallpaper: ${base_filename}.jpg"
+            else
+                rm -f "$target_file"
+            fi
+        fi
+    done
+
+    # Prune old cached wallpapers keeping the latest MAX_CACHED_WALLPAPERS
+    # (Exclude default.png from pruning)
+    local cached_count
+    cached_count=$(find "$WALLPAPER_DIR" -maxdepth 1 -name "*.jpg" | wc -l)
+    if [[ "$cached_count" -gt "$MAX_CACHED_WALLPAPERS" ]]; then
+        find "$WALLPAPER_DIR" -maxdepth 1 -name "*.jpg" -type f -printf '%T+ %p\n' | \
+            sort | head -n "$((cached_count - MAX_CACHED_WALLPAPERS))" | awk '{print $2}' | \
+            xargs -r rm -f
+    fi
+}
+
+MODE="daily"
+if [[ "${1:-}" == "--random" || "${1:-}" == "-r" ]]; then
+    MODE="random"
+fi
+
+# Attempt to fetch online wallpapers in background/non-blocking if online
+fetch_bing_wallpapers || true
+
+if [[ "$MODE" == "random" ]]; then
+    # Pick a random cached wallpaper different from current if possible
+    mapfile -t WALLPAPERS < <(find "$WALLPAPER_DIR" -maxdepth 1 -type f \( -name "*.jpg" -o -name "*.png" \) 2>/dev/null)
+    if [[ ${#WALLPAPERS[@]} -eq 0 ]]; then
+        if [[ -f "$DEFAULT_WALLPAPER" ]]; then
+            apply_wallpaper "$DEFAULT_WALLPAPER"
+        fi
+        exit 0
+    fi
+
+    CURRENT_TARGET=""
+    if [[ -L "$HYPR_CURRENT" ]]; then
+        CURRENT_TARGET=$(readlink -f "$HYPR_CURRENT")
+    fi
+
+    # Filter out current wallpaper if more than 1 wallpaper exists
+    CANDIDATES=()
+    for wp in "${WALLPAPERS[@]}"; do
+        if [[ "$wp" != "$CURRENT_TARGET" ]]; then
+            CANDIDATES+=("$wp")
+        fi
+    done
+
+    if [[ ${#CANDIDATES[@]} -gt 0 ]]; then
+        RANDOM_INDEX=$(( RANDOM % ${#CANDIDATES[@]} ))
+        apply_wallpaper "${CANDIDATES[$RANDOM_INDEX]}"
+    else
+        apply_wallpaper "${WALLPAPERS[0]}"
+    fi
+else
+    # Daily mode: Find newest downloaded Bing image or fallback
+    NEWEST_WALLPAPER=$(find "$WALLPAPER_DIR" -maxdepth 1 -name "*.jpg" -type f -printf '%T+ %p\n' 2>/dev/null | sort -r | head -n 1 | awk '{print $2}')
+    if [[ -n "$NEWEST_WALLPAPER" && -f "$NEWEST_WALLPAPER" ]]; then
+        apply_wallpaper "$NEWEST_WALLPAPER"
+    elif [[ -f "$DEFAULT_WALLPAPER" ]]; then
+        apply_wallpaper "$DEFAULT_WALLPAPER"
+    elif [[ -f "${HOME}/.config/hypr/wallpaper.png" ]]; then
+        apply_wallpaper "${HOME}/.config/hypr/wallpaper.png"
+    fi
+fi

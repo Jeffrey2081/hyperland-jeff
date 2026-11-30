@@ -1,0 +1,10 @@
+[Unit]
+Description=Periodic Bing Wallpaper Update Timer
+
+[Timer]
+OnBootSec=15s
+OnUnitActiveSec=4h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
