@@ -261,7 +261,10 @@ pacman -S --needed --noconfirm \
     ttf-firacode-nerd \
     qt6-svg \
     qt6-virtualkeyboard \
+    qt6-multimedia \
     qt6-multimedia-ffmpeg \
+    qt6-declarative \
+    qt6-5compat \
     code \
     awww \
     swaybg \

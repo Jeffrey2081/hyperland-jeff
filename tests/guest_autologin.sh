@@ -34,8 +34,11 @@ if [ -z "$WLD" ]; then
     echo "Warning: Timeout waiting for monitor check, using $WLD"
 fi
 
-# 3. Ensure background and swayosd are up
+# 3. Ensure background, waybar, and swayosd are up
 su - jeff -c "WAYLAND_DISPLAY=$WLD XDG_RUNTIME_DIR=/run/user/1000 swaybg -i /home/jeff/.config/hypr/wallpaper.png -m fill &"
+sleep 2
+su - jeff -c "WAYLAND_DISPLAY=$WLD XDG_RUNTIME_DIR=/run/user/1000 pkill waybar || true"
+su - jeff -c "WAYLAND_DISPLAY=$WLD XDG_RUNTIME_DIR=/run/user/1000 waybar &"
 sleep 2
 su - jeff -c "WAYLAND_DISPLAY=$WLD XDG_RUNTIME_DIR=/run/user/1000 swayosd-server &"
 sleep 2

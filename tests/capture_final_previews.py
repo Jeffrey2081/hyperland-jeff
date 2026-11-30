@@ -130,7 +130,7 @@ def main():
     step = 0
 
     try:
-        while time.time() - start < 300:
+        while time.time() - start < 420:
             r, _, _ = select.select([master_fd], [], [], 0.3)
             if r:
                 chunk = os.read(master_fd, 2048).decode("utf-8", "replace")

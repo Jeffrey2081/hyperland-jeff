@@ -1,6 +1,8 @@
 {
   "layer": "top",
   "position": "top",
+  "exclusive": true,
+  "passthrough": false,
   "height": 26,
   "spacing": 4,
   "margin": 0,

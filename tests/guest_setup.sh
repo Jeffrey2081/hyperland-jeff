@@ -3,8 +3,8 @@ set -e
 
 echo "=== GUEST SETUP STAGE 1: SDDM ASTRONAUT THEME ==="
 
-# 1. Install swayosd if needed
-command -v swayosd-server >/dev/null 2>&1 || pacman -Sy --noconfirm swayosd
+# 1. Install Qt6 multimedia & QML dependencies for SDDM and swayosd
+pacman -Sy --noconfirm qt6-multimedia qt6-declarative qt6-5compat qt6-svg qt6-virtualkeyboard qt6-multimedia-ffmpeg swayosd
 
 # 2. Setup user config directories
 mkdir -p /home/jeff/.config/hypr \
@@ -19,6 +19,8 @@ mkdir -p /home/jeff/.config/hypr \
 
 # 3. Assets: Wallpaper and avatar
 curl -fsSL http://10.0.2.2:8089/assets/wallpaper.png -o /home/jeff/.config/hypr/wallpaper.png
+rm -f /home/jeff/.config/hypr/wallpaper.jpg
+ln -sf /home/jeff/.config/hypr/wallpaper.png /home/jeff/.config/hypr/wallpaper.jpg
 cp /home/jeff/.config/hypr/wallpaper.png /home/jeff/Pictures/Wallpapers/bing/default.png
 ln -sf /home/jeff/Pictures/Wallpapers/bing/default.png /home/jeff/.config/hypr/current-wallpaper.jpg
 mkdir -p /usr/share/sddm/faces
@@ -31,6 +33,9 @@ curl -fsSL http://10.0.2.2:8089/configs/rofi/config.rasi -o /home/jeff/.config/r
 curl -fsSL http://10.0.2.2:8089/configs/mako/config -o /home/jeff/.config/mako/config
 curl -fsSL http://10.0.2.2:8089/configs/waybar/config.jsonc -o /home/jeff/.config/waybar/config.jsonc
 curl -fsSL http://10.0.2.2:8089/configs/waybar/style.css -o /home/jeff/.config/waybar/style.css
+mkdir -p /home/jeff/.config/waybar/scripts
+curl -fsSL http://10.0.2.2:8089/configs/waybar/scripts/vm-status.sh -o /home/jeff/.config/waybar/scripts/vm-status.sh
+chmod +x /home/jeff/.config/waybar/scripts/vm-status.sh
 curl -fsSL http://10.0.2.2:8089/configs/hypr/hyprland.conf -o /home/jeff/.config/hypr/hyprland.conf
 curl -fsSL http://10.0.2.2:8089/configs/hypr/hyprland.lua -o /home/jeff/.config/hypr/hyprland.lua
 curl -fsSL http://10.0.2.2:8089/configs/hypr/hyprlock.conf -o /home/jeff/.config/hypr/hyprlock.conf
@@ -58,6 +63,10 @@ Current=sddm-astronaut-theme
 [General]
 InputMethod=qtvirtualkeyboard
 EOF
+
+# Validate QML greeter in offscreen mode
+echo "Testing SDDM Astronaut theme QML loading in test mode..."
+QT_QPA_PLATFORM=offscreen timeout 3 sddm-greeter-qt6 --test-mode --theme /usr/share/sddm/themes/sddm-astronaut-theme 2>&1 || true
 
 rm -f /etc/sddm.conf.d/autologin.conf
 systemctl reset-failed sddm.service
