@@ -36,6 +36,10 @@ curl -fsSL http://10.0.2.2:8089/configs/waybar/style.css -o /home/jeff/.config/w
 mkdir -p /home/jeff/.config/waybar/scripts
 curl -fsSL http://10.0.2.2:8089/configs/waybar/scripts/vm-status.sh -o /home/jeff/.config/waybar/scripts/vm-status.sh
 chmod +x /home/jeff/.config/waybar/scripts/vm-status.sh
+curl -fsSL http://10.0.2.2:8089/configs/waybar/scripts/launch.sh -o /home/jeff/.config/waybar/scripts/launch.sh
+chmod +x /home/jeff/.config/waybar/scripts/launch.sh
+mkdir -p /home/jeff/.config/systemd/user
+curl -fsSL http://10.0.2.2:8089/configs/systemd/user/waybar.service -o /home/jeff/.config/systemd/user/waybar.service
 curl -fsSL http://10.0.2.2:8089/configs/hypr/hyprland.conf -o /home/jeff/.config/hypr/hyprland.conf
 curl -fsSL http://10.0.2.2:8089/configs/hypr/hyprland.lua -o /home/jeff/.config/hypr/hyprland.lua
 curl -fsSL http://10.0.2.2:8089/configs/hypr/hyprlock.conf -o /home/jeff/.config/hypr/hyprlock.conf

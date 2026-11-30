@@ -493,6 +493,9 @@ ln -sf "/etc/skel/.config/systemd/user/bing-wallpaper.timer" "/etc/skel/.config/
 ln -sf "${USER_HOME}/.config/hypr/wallpaper.png" "${USER_HOME}/.config/hypr/wallpaper.jpg" 2>/dev/null || true
 ln -sf "/etc/skel/.config/hypr/wallpaper.png" "/etc/skel/.config/hypr/wallpaper.jpg" 2>/dev/null || true
 
+# Ensure all config scripts are executable
+find "${USER_HOME}/.config" "/etc/skel/.config" -type f -name "*.sh" -exec chmod 755 {} + 2>/dev/null || true
+
 # Hardware cursor overrides for Hyprland
 if [[ "$GPU_DRIVER" == "nvidia-open-dkms" || "$IS_VM" == "true" ]]; then
     echo "-> Enabling native no_hardware_cursors in Hyprland hardware configuration..."

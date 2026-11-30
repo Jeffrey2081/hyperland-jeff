@@ -37,6 +37,8 @@ SCRIPTS=(
     scripts/bing-wallpaper
     scripts/powermenu
     configs/waybar/scripts/vm-status.sh
+    configs/waybar/scripts/launch.sh
+    scripts/launch-vm.sh
     tests/test-in-qemu.sh
 )
 

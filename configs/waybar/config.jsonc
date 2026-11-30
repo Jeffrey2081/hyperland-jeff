@@ -5,7 +5,6 @@
   "passthrough": false,
   "height": 26,
   "spacing": 4,
-  "margin": 0,
 
   "modules-left": [
     "custom/arch",
@@ -66,7 +65,7 @@
       "dnd-inhibited-none": "󰂛"
     },
     "return-type": "json",
-    "exec-if": "which makoctl",
+    "exec-if": "command -v makoctl",
     "exec": "echo '{\"alt\": \"none\", \"tooltip\": \"Notifications\"}'",
     "on-click": "makoctl dismiss -a"
   },
@@ -95,7 +94,7 @@
       "default": "○"
     },
     "persistent-workspaces": {
-      "*": [1, 2, 3, 4, 5, 6]
+      "*": 6
     },
     "on-click": "activate"
   },

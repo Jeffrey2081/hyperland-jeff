@@ -37,9 +37,12 @@ fi
 # 3. Ensure background, waybar, and swayosd are up
 su - jeff -c "WAYLAND_DISPLAY=$WLD XDG_RUNTIME_DIR=/run/user/1000 swaybg -i /home/jeff/.config/hypr/wallpaper.png -m fill &"
 sleep 2
-su - jeff -c "WAYLAND_DISPLAY=$WLD XDG_RUNTIME_DIR=/run/user/1000 pkill waybar || true"
-su - jeff -c "WAYLAND_DISPLAY=$WLD XDG_RUNTIME_DIR=/run/user/1000 waybar &"
-sleep 2
+su - jeff -c "WAYLAND_DISPLAY=$WLD XDG_RUNTIME_DIR=/run/user/1000 /home/jeff/.config/waybar/scripts/launch.sh &"
+sleep 3
+echo "=== /tmp/waybar.log content: ==="
+cat /tmp/waybar.log 2>/dev/null || true
+echo "=== Active processes: ==="
+ps aux | grep -E "waybar|hyprland|swaybg" | grep -v grep || true
 su - jeff -c "WAYLAND_DISPLAY=$WLD XDG_RUNTIME_DIR=/run/user/1000 swayosd-server &"
 sleep 2
 
