@@ -1,0 +1,259 @@
+#!/usr/bin/env bash
+# Hardware-Accelerated Windows VM Manager via KVM + Docker (dockurr/windows)
+# Provides seamless Windows integration alongside native KVM / virt-manager
+
+set -euo pipefail
+
+CONTAINER_NAME="windows"
+STORAGE_DIR="$HOME/.local/share/windows-vm"
+SHARED_DIR="$HOME/Windows"
+WEB_PORT=8006
+RDP_PORT=3389
+
+print_status() {
+    echo -e "\e[1;34m[windows-vm]\e[0m $1"
+}
+
+print_success() {
+    echo -e "\e[1;32m[windows-vm]\e[0m $1"
+}
+
+print_warn() {
+    echo -e "\e[1;33m[windows-vm]\e[0m $1"
+}
+
+print_error() {
+    echo -e "\e[1;31m[windows-vm ERROR]\e[0m $1" >&2
+}
+
+check_kvm() {
+    if [[ ! -e /dev/kvm ]]; then
+        print_error "/dev/kvm is missing or hardware virtualization (VT-x/AMD-V) is disabled in UEFI/BIOS."
+        print_error "Ensure CPU virtualization is enabled in motherboard firmware and your user is in the 'kvm' group."
+        exit 1
+    fi
+
+    if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+        print_warn "Current user lacks read/write permissions on /dev/kvm. Adding group permissions or run as root/kvm member."
+        sudo usermod -aG kvm "$USER" 2>/dev/null || true
+    fi
+}
+
+check_docker() {
+    if ! command -v docker >/dev/null 2>&1; then
+        print_error "Docker is not installed. Please install 'docker' via pacman."
+        exit 1
+    fi
+
+    if ! docker info >/dev/null 2>&1; then
+        print_warn "Docker daemon is not running. Attempting to start docker.service..."
+        sudo systemctl start docker.service || {
+            print_error "Failed to start docker.service. Ensure docker is enabled."
+            exit 1
+        }
+    fi
+}
+
+find_rdp_client() {
+    if command -v xfreerdp3 >/dev/null 2>&1; then
+        echo "xfreerdp3"
+    elif command -v xfreerdp >/dev/null 2>&1; then
+        echo "xfreerdp"
+    else
+        echo ""
+    fi
+}
+
+cmd_install() {
+    check_kvm
+    check_docker
+
+    mkdir -p "$STORAGE_DIR"
+    mkdir -p "$SHARED_DIR"
+
+    print_status "Preparing hardware-accelerated Windows container..."
+
+    if docker ps -a --format '{{.Names}}' | grep -Eq "^${CONTAINER_NAME}\$"; then
+        print_warn "Container '${CONTAINER_NAME}' already exists."
+        read -rp "Do you want to re-create it? Existing disk data will be preserved in ${STORAGE_DIR} [y/N]: " choice
+        if [[ "$choice" =~ ^[Yy]$ ]]; then
+            docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1
+        else
+            print_status "Aborted."
+            exit 0
+        fi
+    fi
+
+    # Determine optimal host RAM (assign half of total RAM up to 16G)
+    TOTAL_RAM_KB=$(grep MemTotal /proc/meminfo | awk '{print $2}')
+    TOTAL_RAM_GB=$((TOTAL_RAM_KB / 1024 / 1024))
+    VM_RAM="8G"
+    if [[ "$TOTAL_RAM_GB" -le 8 ]]; then
+        VM_RAM="4G"
+    elif [[ "$TOTAL_RAM_GB" -ge 32 ]]; then
+        VM_RAM="16G"
+    fi
+
+    # Determine CPU cores (half of host cores, min 2)
+    HOST_CORES=$(nproc)
+    VM_CORES=$((HOST_CORES / 2))
+    [[ "$VM_CORES" -lt 2 ]] && VM_CORES=2
+
+    print_status "Deploying dockurr/windows with ${VM_RAM} RAM and ${VM_CORES} CPU cores..."
+    print_status "Shared directory mapped to: ${SHARED_DIR}"
+
+    docker run -d \
+        --name "$CONTAINER_NAME" \
+        --restart on-failure \
+        --device /dev/kvm \
+        --cap-add NET_ADMIN \
+        -p "127.0.0.1:${WEB_PORT}:8006" \
+        -p "127.0.0.1:${RDP_PORT}:3389/tcp" \
+        -p "127.0.0.1:${RDP_PORT}:3389/udp" \
+        -v "${SHARED_DIR}:/shared" \
+        -v "${STORAGE_DIR}:/storage" \
+        -e VERSION="11" \
+        -e RAM_SIZE="${VM_RAM}" \
+        -e CPU_CORES="${VM_CORES}" \
+        -e DISK_SIZE="64G" \
+        dockurr/windows:latest
+
+    print_success "Windows 11 container successfully created!"
+    echo ""
+    echo "================================================================="
+    echo "  First-time Setup & Installation:"
+    echo "  1. Windows will automatically download and install ISO images."
+    echo "  2. You can monitor web console at: http://127.0.0.1:${WEB_PORT}"
+    echo "  3. Once Windows boots, launch via: windows-vm launch"
+    echo "================================================================="
+}
+
+cmd_launch() {
+    check_kvm
+    check_docker
+
+    if ! docker ps -a --format '{{.Names}}' | grep -Eq "^${CONTAINER_NAME}\$"; then
+        print_error "Windows container not found. Run 'windows-vm install' first."
+        exit 1
+    fi
+
+    # Start if not running
+    if ! docker ps --format '{{.Names}}' | grep -Eq "^${CONTAINER_NAME}\$"; then
+        print_status "Starting container '${CONTAINER_NAME}'..."
+        docker start "$CONTAINER_NAME" >/dev/null
+    fi
+
+    RDP_CLIENT=$(find_rdp_client)
+    if [[ -z "$RDP_CLIENT" ]]; then
+        print_warn "No FreeRDP client found ('freerdp'). Opening web browser viewer instead..."
+        xdg-open "http://127.0.0.1:${WEB_PORT}" &
+        exit 0
+    fi
+
+    print_status "Waiting for Windows RDP service on 127.0.0.1:${RDP_PORT}..."
+    WAIT_COUNT=0
+    while ! nc -z 127.0.0.1 "$RDP_PORT" 2>/dev/null; do
+        sleep 2
+        WAIT_COUNT=$((WAIT_COUNT + 1))
+        if [[ "$WAIT_COUNT" -ge 15 ]]; then
+            print_warn "RDP port not responding yet. Opening web console viewer..."
+            xdg-open "http://127.0.0.1:${WEB_PORT}" &
+            break
+        fi
+    done
+
+    if nc -z 127.0.0.1 "$RDP_PORT" 2>/dev/null; then
+        print_status "Launching FreeRDP session ($RDP_CLIENT)..."
+        # Connect to Windows with sound, clipboard, and dynamic resolution
+        "$RDP_CLIENT" \
+            /v:127.0.0.1:"$RDP_PORT" \
+            /u:docker \
+            /p:"" \
+            /cert:ignore \
+            /dynamic-resolution \
+            /sound:sys:pulse \
+            /microphone:sys:pulse \
+            +clipboard \
+            /bpp:32 \
+            /floatbar || true
+
+        print_status "FreeRDP session closed."
+        read -rt 5 -p "Do you want to stop the Windows VM container to free host resources? [Y/n]: " stop_choice || stop_choice="Y"
+        echo ""
+        if [[ -z "$stop_choice" || "$stop_choice" =~ ^[Yy]$ ]]; then
+            cmd_stop
+        fi
+    fi
+}
+
+cmd_stop() {
+    check_docker
+    if docker ps --format '{{.Names}}' | grep -Eq "^${CONTAINER_NAME}\$"; then
+        print_status "Stopping Windows VM container..."
+        docker stop "$CONTAINER_NAME" >/dev/null
+        print_success "Windows VM container stopped."
+    else
+        print_status "Windows VM container is not running."
+    fi
+}
+
+cmd_status() {
+    check_docker
+    echo "=== Windows VM Status ==="
+    echo "KVM acceleration: $([ -e /dev/kvm ] && echo -e '\e[32mAvailable\e[0m' || echo -e '\e[31mUnavailable\e[0m')"
+    echo "Storage path:     $STORAGE_DIR"
+    echo "Shared folder:    $SHARED_DIR"
+
+    if docker ps --format '{{.Names}}' | grep -Eq "^${CONTAINER_NAME}\$"; then
+        echo -e "Container state:  \e[32mRUNNING\e[0m"
+        echo "Web Console:      http://127.0.0.1:${WEB_PORT}"
+        echo "RDP Service:      127.0.0.1:${RDP_PORT}"
+    elif docker ps -a --format '{{.Names}}' | grep -Eq "^${CONTAINER_NAME}\$"; then
+        echo -e "Container state:  \e[33mSTOPPED\e[0m"
+    else
+        echo -e "Container state:  \e[31mNOT INSTALLED\e[0m (Run 'windows-vm install')"
+    fi
+}
+
+cmd_delete() {
+    check_docker
+    read -rp "Are you SURE you want to delete the Windows VM and all its data? [y/N]: " confirm
+    if [[ "$confirm" =~ ^[Yy]$ ]]; then
+        print_status "Removing container..."
+        docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
+        print_status "Removing virtual disk storage in $STORAGE_DIR..."
+        rm -rf "$STORAGE_DIR"
+        print_success "Windows VM completely removed."
+    else
+        print_status "Deletion cancelled."
+    fi
+}
+
+case "${1:-}" in
+    install)
+        cmd_install
+        ;;
+    launch)
+        cmd_launch
+        ;;
+    stop)
+        cmd_stop
+        ;;
+    status)
+        cmd_status
+        ;;
+    delete)
+        cmd_delete
+        ;;
+    *)
+        echo "Usage: windows-vm {install|launch|stop|status|delete}"
+        echo ""
+        echo "Commands:"
+        echo "  install  - Download, configure, and initialize the dockurr/windows container"
+        echo "  launch   - Start the container and open FreeRDP session with auto-stop on exit"
+        echo "  stop     - Stop the running Windows VM to free system RAM and CPU"
+        echo "  status   - Show virtualization, container state, and port info"
+        echo "  delete   - Tear down container and wipe VM virtual disks"
+        exit 1
+        ;;
+esac

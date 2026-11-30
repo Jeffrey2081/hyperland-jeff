@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Windows 11 (KVM)
+Comment=Launch Hardware-Accelerated Windows 11 Virtual Machine
+Exec=/usr/local/bin/windows-vm launch
+Icon=distributor-logo-windows
+Terminal=false
+Type=Application
+Categories=System;Emulator;
+Keywords=windows;vm;kvm;rdp;

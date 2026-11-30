@@ -1,0 +1,187 @@
+/* OneDark Waybar Stylesheet */
+
+* {
+    font-family: "JetBrainsMono Nerd Font", "Noto Sans", sans-serif;
+    font-size: 13px;
+    font-weight: bold;
+    border: none;
+    border-radius: 0;
+    min-height: 0;
+}
+
+window#waybar {
+    background-color: rgba(40, 44, 52, 0.88);
+    border-bottom: 2px solid #3e4452;
+    border-radius: 10px;
+    color: #abb2bf;
+    transition-property: background-color;
+    transition-duration: .5s;
+}
+
+window#waybar.hidden {
+    opacity: 0.2;
+}
+
+#workspaces {
+    background-color: #21252b;
+    margin: 4px;
+    padding: 0 4px;
+    border-radius: 8px;
+    border: 1px solid #3e4452;
+}
+
+#workspaces button {
+    padding: 0 8px;
+    color: #5c6370;
+    border-radius: 6px;
+    transition: all 0.3s ease;
+}
+
+#workspaces button:hover {
+    background-color: #3e4452;
+    color: #abb2bf;
+}
+
+#workspaces button.active {
+    background-color: #61afef;
+    color: #282c34;
+}
+
+#workspaces button.urgent {
+    background-color: #e06c75;
+    color: #282c34;
+}
+
+#window {
+    background-color: #21252b;
+    margin: 4px;
+    padding: 0 12px;
+    border-radius: 8px;
+    border: 1px solid #3e4452;
+    color: #61afef;
+}
+
+#clock {
+    background-color: #21252b;
+    margin: 4px;
+    padding: 0 14px;
+    border-radius: 8px;
+    border: 1px solid #3e4452;
+    color: #abb2bf;
+}
+
+#custom-vm_status {
+    background-color: #21252b;
+    margin: 4px 2px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid #3e4452;
+    color: #c678dd;
+}
+
+#custom-vm_status.running {
+    color: #98c379;
+    border-color: #98c379;
+}
+
+#custom-vm_status.idle {
+    color: #5c6370;
+}
+
+#wireplumber {
+    background-color: #21252b;
+    margin: 4px 2px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid #3e4452;
+    color: #61afef;
+}
+
+#wireplumber.muted {
+    background-color: #e06c75;
+    color: #282c34;
+}
+
+#network {
+    background-color: #21252b;
+    margin: 4px 2px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid #3e4452;
+    color: #98c379;
+}
+
+#network.disconnected {
+    background-color: #e06c75;
+    color: #282c34;
+}
+
+#bluetooth {
+    background-color: #21252b;
+    margin: 4px 2px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid #3e4452;
+    color: #61afef;
+}
+
+#power-profiles-daemon {
+    background-color: #21252b;
+    margin: 4px 2px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid #3e4452;
+    color: #e5c07b;
+}
+
+#battery {
+    background-color: #21252b;
+    margin: 4px 2px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid #3e4452;
+    color: #98c379;
+}
+
+#battery.charging, #battery.plugged {
+    color: #61afef;
+}
+
+#battery.warning:not(.charging) {
+    background-color: #e5c07b;
+    color: #282c34;
+}
+
+#battery.critical:not(.charging) {
+    background-color: #e06c75;
+    color: #282c34;
+    animation-name: blink;
+    animation-duration: 0.5s;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+    animation-direction: alternate;
+}
+
+#tray {
+    background-color: #21252b;
+    margin: 4px;
+    padding: 0 8px;
+    border-radius: 8px;
+    border: 1px solid #3e4452;
+}
+
+#tray > .passive {
+    -gtk-icon-effect: dim;
+}
+
+#tray > .needs-attention {
+    -gtk-icon-effect: highlight;
+    background-color: #e06c75;
+}
+
+@keyframes blink {
+    to {
+        background-color: #282c34;
+        color: #e06c75;
+    }
+}

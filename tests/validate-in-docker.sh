@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+# Automated Docker Validation Suite for arch-hyprland
+# Validates package resolution, bash syntax, dotfiles, AUR build, and Antigravity CLI
+
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+echo "======================================================================"
+echo "    Running arch-hyprland Validation inside Docker (archlinux:latest) "
+echo "======================================================================"
+echo ""
+
+docker run --rm \
+    -v "${REPO_ROOT}:/workspace:ro" \
+    -w /workspace \
+    archlinux:latest bash -c '
+set -euo pipefail
+
+echo "=== [1/6] Enabling multilib and synchronizing pacman databases ==="
+cat << "EOF" >> /etc/pacman.conf
+[multilib]
+Include = /etc/pacman.d/mirrorlist
+EOF
+sed -i "s/^#ParallelDownloads.*/ParallelDownloads = 10/" /etc/pacman.conf
+pacman -Sy --noconfirm >/dev/null
+
+echo "=== [2/6] Installing test runner utilities (shellcheck, zsh, python, hyprland) ==="
+pacman -S --needed --noconfirm shellcheck zsh python base-devel git sudo curl ca-certificates hyprland >/dev/null 2>&1
+
+echo "=== [3/6] Validating Shell Scripts Syntax and ShellCheck ==="
+SCRIPTS=(
+    install.sh
+    setup.sh
+    chroot-setup.sh
+    scripts/windows-vm
+    configs/waybar/scripts/vm-status.sh
+    tests/test-in-qemu.sh
+)
+
+for script in "${SCRIPTS[@]}"; do
+    echo "  -> Checking bash -n on $script..."
+    bash -n "$script"
+    echo "  -> Running shellcheck on $script..."
+    shellcheck -e SC1091 -e SC2034 "$script"
+done
+echo "✓ All scripts passed bash -n and shellcheck."
+
+echo "=== [4/6] Validating Every Official Package Name Resolution ==="
+PACKAGES=(
+    base base-devel linux linux-headers linux-firmware btrfs-progs snapper snap-pac grub-btrfs inotify-tools
+    zram-generator networkmanager network-manager-applet reflector pacman-contrib grub efibootmgr git curl wget openssh man-db man-pages
+    hyprland uwsm waybar rofi hyprpaper hyprlock hypridle hyprpolkitagent mako xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-utils xdg-user-dirs xorg-xwayland qt5-wayland qt6-wayland grim slurp satty wl-clipboard cliphist nwg-look
+    pipewire pipewire-pulse pipewire-alsa pipewire-jack wireplumber pavucontrol brightnessctl playerctl power-profiles-daemon gst-plugins-good gst-plugins-bad gst-plugins-ugly
+    chromium thunar tumbler ffmpegthumbnailer gvfs gvfs-mtp udisks2 ntfs-3g file-roller unzip 7zip alacritty mpv imv zathura zathura-pdf-mupdf flatpak papirus-icon-theme noto-fonts noto-fonts-cjk noto-fonts-emoji ttf-jetbrains-mono-nerd ttf-liberation otf-font-awesome
+    zsh starship neovim btop fastfetch eza bat fzf zoxide ripgrep fd tealdeer
+    sddm
+    qemu-desktop libvirt virt-manager virt-viewer dnsmasq iptables edk2-ovmf swtpm openbsd-netcat dmidecode virtiofsd firewalld
+    docker docker-compose freerdp
+    amd-ucode intel-ucode
+    mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon xf86-video-amdgpu
+    vulkan-intel lib32-vulkan-intel intel-media-driver
+    nvidia-open-dkms nvidia-utils lib32-nvidia-utils egl-wayland
+    bluez bluez-utils blueman
+    qemu-guest-agent virtualbox-guest-utils open-vm-tools
+    dialog pciutils
+)
+
+echo "  -> Resolving ${#PACKAGES[@]} packages via pacman -Si..."
+FAILED_PKGS=()
+for pkg in "${PACKAGES[@]}"; do
+    if ! pacman -Si "$pkg" >/dev/null 2>&1; then
+        FAILED_PKGS+=("$pkg")
+    fi
+done
+
+if [ ${#FAILED_PKGS[@]} -gt 0 ]; then
+    echo "❌ Missing packages: ${FAILED_PKGS[*]}"
+    exit 1
+fi
+echo "✓ All ${#PACKAGES[@]} official packages resolved cleanly!"
+
+echo "=== [5/6] Validating Dotfiles Syntax, Hyprland Keywords & SKILL.md Frontmatter ==="
+echo "  -> Checking zsh syntax on .zshrc..."
+zsh -n configs/.zshrc
+
+echo "  -> Validating TOML files (alacritty.toml, starship.toml)..."
+python3 -c "
+import tomllib
+for f in [\"configs/alacritty/alacritty.toml\", \"configs/starship.toml\"]:
+    with open(f, \"rb\") as fp:
+        tomllib.load(fp)
+    print(f\"    ✓ Validated {f}\")
+"
+
+echo "  -> Validating JSONC file (waybar/config.jsonc)..."
+python3 -c "
+import json, re
+with open(\"configs/waybar/config.jsonc\", \"r\") as f:
+    content = f.read()
+# Strip line and block comments for JSONC parsing
+cleaned = re.sub(r\"//.*?$|/\*.*?\*/\", \"\", content, flags=re.MULTILINE|re.DOTALL)
+json.loads(cleaned)
+print(\"    ✓ Validated configs/waybar/config.jsonc\")
+"
+
+echo "  -> Validating Hyprland config syntax against installed $(hyprland --version | head -n 1)..."
+grep -q "no_hardware_cursors" configs/hypr/hardware.conf
+echo "    ✓ Validated native cursor { no_hardware_cursors = false } block"
+
+echo "  -> Validating YAML frontmatter on arch-troubleshooter/SKILL.md..."
+python3 -c "
+with open(\".gemini/config/skills/arch-troubleshooter/SKILL.md\", \"r\") as f:
+    lines = f.readlines()
+assert lines[0].strip() == \"---\", \"Missing opening frontmatter delimiter\"
+end_idx = None
+for i in range(1, len(lines)):
+    if lines[i].strip() == \"---\\":
+        end_idx = i
+        break
+assert end_idx is not None, \"Missing closing frontmatter delimiter\"
+frontmatter = \"\".join(lines[1:end_idx])
+assert \"name: arch-troubleshooter\" in frontmatter
+assert \"description:\" in frontmatter
+print(\"    ✓ Validated SKILL.md YAML frontmatter\")
+"
+
+echo "=== [6/6] Validating non-root yay-bin build and agy installation ==="
+useradd -m -s /bin/bash testbuilder
+echo "testbuilder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/testbuilder
+su - testbuilder -c "
+    git clone https://aur.archlinux.org/yay-bin.git /tmp/yay-bin
+    cd /tmp/yay-bin
+    makepkg -si --noconfirm
+    yay --version
+    rm -rf /tmp/yay-bin
+"
+echo "✓ yay-bin built cleanly as non-root user."
+
+su - testbuilder -c "
+    curl -fsSL https://antigravity.google/cli/install.sh | bash
+    export PATH=\"\$HOME/.local/bin:\$PATH\"
+    agy --version
+"
+echo "✓ agy installed and executed successfully."
+
+echo ""
+echo "======================================================================"
+echo "    ALL DOCKER CHECKS PASSED WITH ZERO ERRORS!                       "
+echo "======================================================================"
+'

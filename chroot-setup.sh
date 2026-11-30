@@ -1,0 +1,452 @@
+#!/usr/bin/env bash
+# Arch Linux + Hyprland Post-Pacstrap Chroot Configuration
+# Executes inside the arch-chroot environment
+
+set -euo pipefail
+
+LOG_FILE="/var/log/arch-hyprland-install.log"
+exec > >(tee -a "$LOG_FILE") 2>&1
+
+error_trap() {
+    local exit_code=$?
+    local line_num=$1
+    echo ""
+    echo -e "\e[1;31m[ERROR] chroot-setup.sh failed on line ${line_num} with exit code ${exit_code}.\e[0m" >&2
+    exit "$exit_code"
+}
+trap 'error_trap $LINENO' ERR
+
+CONF_FILE="/root/arch-hyprland/install.conf"
+if [[ ! -f "$CONF_FILE" ]]; then
+    echo -e "\e[1;31m[ERROR] Configuration file $CONF_FILE not found.\e[0m" >&2
+    exit 1
+fi
+# shellcheck disable=SC1090
+source "$CONF_FILE"
+
+echo "======================================================================"
+echo "    Configuring System within arch-chroot                            "
+echo "======================================================================"
+echo ""
+
+# 1. Timezone and Hardware Clock
+echo "-> Setting timezone to $SYS_TIMEZONE..."
+ln -sf "/usr/share/zoneinfo/$SYS_TIMEZONE" /etc/localtime
+hwclock --systohc
+
+# 2. Locale and Keyboard
+echo "-> Configuring locales and keyboard keymap..."
+sed -i 's/^#en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen
+locale-gen
+echo "LANG=en_US.UTF-8" > /etc/locale.conf
+echo "KEYMAP=$KEYMAP" > /etc/vconsole.conf
+
+# 3. Hostname and Hosts
+echo "-> Configuring hostname ($SYS_HOSTNAME) and network hosts..."
+echo "$SYS_HOSTNAME" > /etc/hostname
+cat << EOF > /etc/hosts
+127.0.0.1   localhost
+::1         localhost
+127.0.1.1   ${SYS_HOSTNAME}.localdomain ${SYS_HOSTNAME}
+EOF
+
+# 4. Target Pacman Configuration ([multilib], ParallelDownloads, Color)
+echo "-> Configuring target /etc/pacman.conf..."
+if grep -q "#\[multilib\]" /etc/pacman.conf; then
+    sed -i "/\[multilib\]/,/Include/ s/^#//" /etc/pacman.conf
+elif ! grep -q "\[multilib\]" /etc/pacman.conf; then
+    cat << 'EOF' >> /etc/pacman.conf
+
+[multilib]
+Include = /etc/pacman.d/mirrorlist
+EOF
+fi
+sed -i 's/^#Color/Color/' /etc/pacman.conf || true
+sed -i 's/^#ParallelDownloads.*/ParallelDownloads = 10/' /etc/pacman.conf || true
+if ! grep -q "^ParallelDownloads" /etc/pacman.conf; then
+    sed -i '/\[options\]/a ParallelDownloads = 10' /etc/pacman.conf || true
+fi
+
+echo "-> Synchronizing package databases..."
+pacman -Sy --noconfirm
+
+# 5. User Creation & Privileges
+echo "-> Creating primary user '$SYS_USER'..."
+if ! id "$SYS_USER" >/dev/null 2>&1; then
+    useradd -m -G wheel,libvirt,kvm,docker,video,input -s /bin/zsh "$SYS_USER"
+else
+    usermod -aG wheel,libvirt,kvm,docker,video,input -s /bin/zsh "$SYS_USER"
+fi
+
+# Enable sudo for wheel group cleanly
+echo "-> Granting sudo permissions to %wheel group..."
+mkdir -p /etc/sudoers.d
+echo "%wheel ALL=(ALL:ALL) ALL" > /etc/sudoers.d/10-wheel
+chmod 440 /etc/sudoers.d/10-wheel
+visudo -cf /etc/sudoers.d/10-wheel
+
+# Set Passwords
+echo "-> Setting user and root passwords..."
+echo "${SYS_USER}:${SYS_USER_PASS}" | chpasswd
+echo "root:${SYS_ROOT_PASS}" | chpasswd
+
+# 6. Hardware Probing & Driver Selection
+echo "-> Detecting hardware platform..."
+CPU_VENDOR="Generic"
+CPU_MODEL=$(lscpu 2>/dev/null | grep "Model name:" | sed 's/Model name:[ \t]*//' || echo "x86_64 CPU")
+if grep -q "AuthenticAMD" /proc/cpuinfo; then
+    CPU_VENDOR="AMD"
+    echo "-> AMD CPU detected. Installing amd-ucode..."
+    pacman -S --needed --noconfirm amd-ucode
+    mkdir -p /etc/modprobe.d
+    echo "options kvm_amd nested=1" > /etc/modprobe.d/kvm.conf
+elif grep -q "GenuineIntel" /proc/cpuinfo; then
+    CPU_VENDOR="Intel"
+    echo "-> Intel CPU detected. Installing intel-ucode..."
+    pacman -S --needed --noconfirm intel-ucode
+    mkdir -p /etc/modprobe.d
+    echo "options kvm_intel nested=1" > /etc/modprobe.d/kvm.conf
+fi
+
+IS_VM="false"
+VIRT_TYPE=$(systemd-detect-virt 2>/dev/null || echo "none")
+if [[ "$VIRT_TYPE" != "none" ]]; then
+    IS_VM="true"
+    echo "-> Virtual machine detected ($VIRT_TYPE)."
+fi
+
+# GPU Detection
+GPU_DRIVER="mesa"
+GPU_MODEL=$(lspci -k 2>/dev/null | grep -EA3 'VGA|3D|Display' | head -n 1 || echo "Unknown GPU")
+echo "-> Detected GPU: $GPU_MODEL"
+
+NVIDIA_DETECTED="false"
+if lspci -k 2>/dev/null | grep -Ei 'VGA|3D|Display' | grep -qi 'NVIDIA'; then
+    NVIDIA_DETECTED="true"
+fi
+
+if [[ "$NVIDIA_DETECTED" == "true" ]]; then
+    # Distinguish Turing+ vs legacy Maxwell/Pascal
+    # Turing+ GPUs: RTX 20xx, GTX 16xx, RTX 30xx, RTX 40xx, etc.
+    if lspci -k 2>/dev/null | grep -Ei 'VGA|3D|Display' | grep -qiE 'RTX|GTX 16|TU10|TU11|GA10|AD10'; then
+        echo "-> Modern NVIDIA Turing+ GPU detected. Installing nvidia-open-dkms stack..."
+        GPU_DRIVER="nvidia-open-dkms"
+        pacman -S --needed --noconfirm nvidia-open-dkms nvidia-utils lib32-nvidia-utils egl-wayland linux-headers
+    else
+        echo -e "\e[1;33m-> NOTE: Detected legacy Maxwell/Pascal NVIDIA GPU.\e[0m"
+        echo "   Upstream nvidia-open-dkms supports Turing and newer. For legacy cards,"
+        echo "   install 'nvidia-580xx-dkms' from AUR via yay after booting."
+        echo "   Falling back safely to open-source mesa/nouveau so the system boots reliably."
+        GPU_DRIVER="mesa/nouveau (legacy NVIDIA)"
+        pacman -S --needed --noconfirm mesa lib32-mesa
+    fi
+elif lspci -k 2>/dev/null | grep -Ei 'VGA|3D|Display' | grep -qi 'AMD|Advanced Micro Devices|Radeon'; then
+    echo "-> AMD Radeon GPU detected. Installing open-source AMDGPU stack..."
+    GPU_DRIVER="amdgpu (vulkan-radeon)"
+    pacman -S --needed --noconfirm mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon xf86-video-amdgpu
+elif lspci -k 2>/dev/null | grep -Ei 'VGA|3D|Display' | grep -qi 'Intel'; then
+    echo "-> Intel Graphics detected. Installing Intel Media & Vulkan stack..."
+    GPU_DRIVER="intel (vulkan-intel)"
+    pacman -S --needed --noconfirm mesa lib32-mesa vulkan-intel lib32-vulkan-intel intel-media-driver
+else
+    echo "-> Generic display controller / VM graphics detected. Installing mesa..."
+    pacman -S --needed --noconfirm mesa lib32-mesa
+fi
+
+if [[ "$IS_VM" == "true" ]]; then
+    case "$VIRT_TYPE" in
+        kvm|qemu)
+            pacman -S --needed --noconfirm qemu-guest-agent || true
+            systemctl enable qemu-guest-agent || true
+            ;;
+        oracle)
+            pacman -S --needed --noconfirm virtualbox-guest-utils || true
+            systemctl enable vboxservice || true
+            ;;
+        vmware)
+            pacman -S --needed --noconfirm open-vm-tools || true
+            systemctl enable vmtoolsd || true
+            ;;
+    esac
+fi
+
+# Bluetooth Probing
+BLUETOOTH_PRESENT="false"
+if lspci 2>/dev/null | grep -qi 'bluetooth' || lsusb 2>/dev/null | grep -qi 'bluetooth'; then
+    BLUETOOTH_PRESENT="true"
+fi
+
+# 7. Complete Software Stack Installation
+echo "-> Installing complete software ecosystem (Core + Hyprland + Audio + Apps)..."
+pacman -S --needed --noconfirm \
+    btrfs-progs \
+    snapper \
+    snap-pac \
+    grub-btrfs \
+    inotify-tools \
+    zram-generator \
+    networkmanager \
+    network-manager-applet \
+    reflector \
+    pacman-contrib \
+    grub \
+    efibootmgr \
+    git \
+    curl \
+    wget \
+    openssh \
+    man-db \
+    man-pages \
+    hyprland \
+    uwsm \
+    waybar \
+    rofi \
+    hyprpaper \
+    hyprlock \
+    hypridle \
+    hyprpolkitagent \
+    mako \
+    xdg-desktop-portal-hyprland \
+    xdg-desktop-portal-gtk \
+    xdg-utils \
+    xdg-user-dirs \
+    xorg-xwayland \
+    qt5-wayland \
+    qt6-wayland \
+    grim \
+    slurp \
+    satty \
+    wl-clipboard \
+    cliphist \
+    nwg-look \
+    pipewire \
+    pipewire-pulse \
+    pipewire-alsa \
+    pipewire-jack \
+    wireplumber \
+    pavucontrol \
+    brightnessctl \
+    playerctl \
+    power-profiles-daemon \
+    gst-plugins-good \
+    gst-plugins-bad \
+    gst-plugins-ugly \
+    chromium \
+    thunar \
+    tumbler \
+    ffmpegthumbnailer \
+    gvfs \
+    gvfs-mtp \
+    udisks2 \
+    ntfs-3g \
+    file-roller \
+    unzip \
+    7zip \
+    alacritty \
+    mpv \
+    imv \
+    zathura \
+    zathura-pdf-mupdf \
+    flatpak \
+    papirus-icon-theme \
+    noto-fonts \
+    noto-fonts-cjk \
+    noto-fonts-emoji \
+    ttf-jetbrains-mono-nerd \
+    ttf-liberation \
+    otf-font-awesome \
+    zsh \
+    starship \
+    neovim \
+    btop \
+    fastfetch \
+    eza \
+    bat \
+    fzf \
+    zoxide \
+    ripgrep \
+    fd \
+    tealdeer \
+    sddm \
+    qemu-desktop \
+    libvirt \
+    virt-manager \
+    virt-viewer \
+    dnsmasq \
+    iptables \
+    edk2-ovmf \
+    swtpm \
+    openbsd-netcat \
+    dmidecode \
+    virtiofsd \
+    firewalld \
+    docker \
+    docker-compose \
+    freerdp \
+    bluez \
+    bluez-utils \
+    blueman
+
+# 8. Configure mkinitcpio
+echo "-> Configuring /etc/mkinitcpio.conf..."
+if [[ "$GPU_DRIVER" == "nvidia-open-dkms" ]]; then
+    sed -i 's/^MODULES=.*/MODULES=(btrfs nvidia nvidia_modeset nvidia_uvm nvidia_drm)/' /etc/mkinitcpio.conf
+else
+    sed -i 's/^MODULES=.*/MODULES=(btrfs)/' /etc/mkinitcpio.conf
+fi
+mkinitcpio -P
+
+# 9. Configure and Install GRUB UEFI
+echo "-> Installing and configuring GRUB bootloader..."
+grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=GRUB --recheck
+
+if [[ "$GPU_DRIVER" == "nvidia-open-dkms" ]]; then
+    sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="\(.*\)"/GRUB_CMDLINE_LINUX_DEFAULT="\1 nvidia_drm.modeset=1"/' /etc/default/grub
+fi
+grub-mkconfig -o /boot/grub/grub.cfg
+
+# 10. Snapper & grub-btrfs Configuration
+echo "-> Initializing Snapper root config..."
+# Clean any auto-created snapshots folder
+umount /.snapshots 2>/dev/null || true
+rm -rf /.snapshots
+snapper --no-dbus -c root create-config /
+btrfs subvolume delete /.snapshots 2>/dev/null || true
+mkdir -p /.snapshots
+mount -a || true
+chmod 750 /.snapshots
+
+# Set Snapper timeline retention limits
+sed -i 's/^TIMELINE_LIMIT_HOURLY=.*/TIMELINE_LIMIT_HOURLY="5"/' /etc/snapper/configs/root
+sed -i 's/^TIMELINE_LIMIT_DAILY=.*/TIMELINE_LIMIT_DAILY="7"/' /etc/snapper/configs/root
+sed -i 's/^TIMELINE_LIMIT_WEEKLY=.*/TIMELINE_LIMIT_WEEKLY="2"/' /etc/snapper/configs/root
+sed -i 's/^TIMELINE_LIMIT_MONTHLY=.*/TIMELINE_LIMIT_MONTHLY="0"/' /etc/snapper/configs/root
+sed -i 's/^TIMELINE_LIMIT_YEARLY=.*/TIMELINE_LIMIT_YEARLY="0"/' /etc/snapper/configs/root
+
+# 11. Virtualization & Firewall Configuration
+echo "-> Configuring KVM / Libvirt permissions and default network..."
+sed -i 's/^#unix_sock_group = "libvirt"/unix_sock_group = "libvirt"/' /etc/libvirt/libvirtd.conf 2>/dev/null || true
+sed -i 's/^#unix_sock_rw_perms = "0770"/unix_sock_rw_perms = "0770"/' /etc/libvirt/libvirtd.conf 2>/dev/null || true
+
+# Set user and group in qemu.conf
+sed -i "s/^#user = \"root\"/user = \"$SYS_USER\"/" /etc/libvirt/qemu.conf 2>/dev/null || true
+sed -i 's/^#group = \"root\"/group = \"libvirt\"/' /etc/libvirt/qemu.conf 2>/dev/null || true
+
+# Autostart default NAT network
+mkdir -p /etc/libvirt/qemu/networks/autostart
+ln -sf /etc/libvirt/qemu/networks/default.xml /etc/libvirt/qemu/networks/autostart/default.xml 2>/dev/null || true
+
+# Network firewall backend
+mkdir -p /etc/libvirt
+cat << 'EOF' >> /etc/libvirt/network.conf
+firewall_backend = "iptables"
+EOF
+
+# Ensure virbr0 / libvirt and docker coexist in firewalld
+echo "-> Setting up firewall rules for KVM and Docker coexistence..."
+mkdir -p /etc/firewalld/zones
+
+# 12. Install AUR Helper (yay-bin) as the non-root user
+echo "-> Compiling and installing yay-bin as user '$SYS_USER'..."
+su - "$SYS_USER" -c "
+    git clone https://aur.archlinux.org/yay-bin.git /tmp/yay-bin
+    cd /tmp/yay-bin
+    makepkg -si --noconfirm
+    rm -rf /tmp/yay-bin
+"
+
+# Install btrfs-assistant via yay
+echo "-> Installing btrfs-assistant GUI via yay..."
+su - "$SYS_USER" -c "yay -S --needed --noconfirm btrfs-assistant" || true
+
+# 13. Install Antigravity CLI (agy) as non-root user
+echo "-> Installing Antigravity CLI (agy) for user '$SYS_USER'..."
+su - "$SYS_USER" -c "
+    curl -fsSL https://antigravity.google/cli/install.sh | bash
+" || true
+
+# 14. Deploy Windows VM CLI and Desktop entries
+echo "-> Installing Windows VM quick-launcher and desktop entries..."
+install -m 755 /root/arch-hyprland/scripts/windows-vm /usr/local/bin/windows-vm
+install -m 644 /root/arch-hyprland/assets/windows-vm.desktop /usr/share/applications/windows-vm.desktop
+install -m 644 /root/arch-hyprland/assets/windows-vm-install.desktop /usr/share/applications/windows-vm-install.desktop
+
+# 15. Deploy Dotfiles to Target User & Skeleton
+echo "-> Deploying OneDark dotfiles..."
+USER_HOME="/home/$SYS_USER"
+mkdir -p "${USER_HOME}/.config"
+mkdir -p "/etc/skel/.config"
+
+# Copy configs
+cp -r /root/arch-hyprland/configs/* "${USER_HOME}/.config/"
+cp /root/arch-hyprland/configs/.zshrc "${USER_HOME}/.zshrc"
+cp /root/arch-hyprland/configs/starship.toml "${USER_HOME}/.config/starship.toml"
+
+# Also populate /etc/skel
+cp -r /root/arch-hyprland/configs/* /etc/skel/.config/
+cp /root/arch-hyprland/configs/.zshrc /etc/skel/.zshrc
+cp /root/arch-hyprland/configs/starship.toml /etc/skel/.config/starship.toml
+
+# Hardware cursor overrides for Hyprland
+if [[ "$GPU_DRIVER" == "nvidia-open-dkms" || "$IS_VM" == "true" ]]; then
+    echo "-> Enabling native no_hardware_cursors in Hyprland hardware configuration..."
+    cat << 'EOF' > "${USER_HOME}/.config/hypr/hardware.conf"
+# Hardware-specific overrides
+cursor {
+    no_hardware_cursors = true
+}
+
+env = LIBVA_DRIVER_NAME,nvidia
+env = __GLX_VENDOR_LIBRARY_NAME,nvidia
+env = NVD_BACKEND,direct
+EOF
+    cp "${USER_HOME}/.config/hypr/hardware.conf" /etc/skel/.config/hypr/hardware.conf
+fi
+
+# 16. Generate Dynamic GEMINI.md Blueprint & Install arch-troubleshooter Skill
+echo "-> Generating ~/.gemini/GEMINI.md blueprint and self-healing skill..."
+mkdir -p "${USER_HOME}/.gemini/config/skills/arch-troubleshooter"
+
+KERNEL_VER=$(uname -r)
+sed \
+    -e "s/{{ARCH}}/x86_64/g" \
+    -e "s/{{KERNEL_VERSION}}/$KERNEL_VER/g" \
+    -e "s/{{CPU_VENDOR}}/$CPU_VENDOR/g" \
+    -e "s/{{CPU_MODEL}}/$CPU_MODEL/g" \
+    -e "s/{{GPU_MODEL}}/$GPU_MODEL/g" \
+    -e "s/{{GPU_DRIVER}}/$GPU_DRIVER/g" \
+    -e "s/{{DISK_TYPE}}/$STORAGE_TYPE/g" \
+    -e "s|{{TARGET_DISK}}|$TARGET_DISK|g" \
+    -e "s|{{MOUNT_OPTS}}|$MOUNT_OPTS|g" \
+    /root/arch-hyprland/.gemini/GEMINI.md.template > "${USER_HOME}/.gemini/GEMINI.md"
+
+cp /root/arch-hyprland/.gemini/config/skills/arch-troubleshooter/SKILL.md \
+   "${USER_HOME}/.gemini/config/skills/arch-troubleshooter/SKILL.md"
+
+# 17. User Directory Structure & Permissions
+echo "-> Initializing XDG user directories and setting ownership..."
+su - "$SYS_USER" -c "xdg-user-dirs-update" || true
+mkdir -p "${USER_HOME}/Pictures/Screenshots"
+chown -R "${SYS_USER}:${SYS_USER}" "$USER_HOME"
+
+# 18. Enable Essential System Services
+echo "-> Enabling systemd units..."
+systemctl enable NetworkManager
+systemctl enable sddm
+systemctl enable docker
+systemctl enable libvirtd.socket
+systemctl enable firewalld
+systemctl enable paccache.timer
+systemctl enable reflector.timer
+systemctl enable grub-btrfsd
+systemctl enable power-profiles-daemon
+
+if [[ "$STORAGE_TYPE" == "SSD" ]]; then
+    systemctl enable fstrim.timer
+fi
+
+if [[ "$BLUETOOTH_PRESENT" == "true" ]]; then
+    systemctl enable bluetooth.service
+fi
+
+echo -e "\e[1;32m✓ Chroot setup completed successfully.\e[0m"

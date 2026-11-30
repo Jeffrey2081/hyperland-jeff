@@ -1,0 +1,106 @@
+/**
+ * OneDark Rofi Theme for 2.x Native Wayland
+ */
+
+configuration {
+    modi: "drun,run,window";
+    font: "JetBrainsMono Nerd Font 11";
+    show-icons: true;
+    icon-theme: "Papirus-Dark";
+    display-drun: "APPS";
+    display-run: "RUN";
+    display-window: "WINDOW";
+    drun-display-format: "{name}";
+    window-format: "{w} · {c} · {t}";
+}
+
+* {
+    bg: #282c34;
+    bg-alt: #21252b;
+    border-col: #61afef;
+    selected-col: #3e4452;
+    blue: #61afef;
+    fg: #abb2bf;
+    fg-alt: #5c6370;
+    red: #e06c75;
+    green: #98c379;
+    purple: #c678dd;
+
+    background-color: transparent;
+    text-color: @fg;
+    margin: 0;
+    padding: 0;
+    spacing: 0;
+}
+
+window {
+    width: 600px;
+    background-color: @bg;
+    border: 2px solid;
+    border-color: @border-col;
+    border-radius: 10px;
+    padding: 15px;
+}
+
+mainbox {
+    background-color: transparent;
+    children: [inputbar, listview];
+    spacing: 10px;
+}
+
+inputbar {
+    background-color: @bg-alt;
+    border-radius: 8px;
+    padding: 8px 12px;
+    children: [prompt, entry];
+    spacing: 10px;
+}
+
+prompt {
+    background-color: @blue;
+    text-color: @bg;
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-weight: bold;
+}
+
+entry {
+    background-color: transparent;
+    text-color: @fg;
+    placeholder: "Type to search...";
+    placeholder-color: @fg-alt;
+    vertical-align: 0.5;
+}
+
+listview {
+    background-color: transparent;
+    columns: 1;
+    lines: 8;
+    spacing: 4px;
+    cycle: true;
+    dynamic: true;
+    scrollbar: false;
+}
+
+element {
+    background-color: transparent;
+    text-color: @fg;
+    border-radius: 6px;
+    padding: 8px 10px;
+    spacing: 12px;
+}
+
+element selected {
+    background-color: @selected-col;
+    text-color: @blue;
+}
+
+element-icon {
+    size: 24px;
+    vertical-align: 0.5;
+}
+
+element-text {
+    vertical-align: 0.5;
+    text-color: inherit;
+}

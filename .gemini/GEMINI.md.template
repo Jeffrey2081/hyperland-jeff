@@ -1,0 +1,57 @@
+# Arch Linux + Hyprland System Blueprint & Operational Context
+
+This system is a production-grade Arch Linux installation running Hyprland, Btrfs with Snapper, and native KVM virtualization, managed with the Antigravity assistant.
+
+## Hardware & Architecture Snapshot
+- **Host Architecture**: {{ARCH}} (Linux {{KERNEL_VERSION}})
+- **CPU Platform**: {{CPU_VENDOR}} ({{CPU_MODEL}})
+- **GPU & Display Driver**: {{GPU_MODEL}} (Driver: {{GPU_DRIVER}})
+- **Storage Profile**: {{DISK_TYPE}} on {{TARGET_DISK}}
+- **Partition Table**: GPT (512MiB EFI FAT32 at `/boot/efi`, Btrfs root at `/`)
+- **Memory & Swap**: Dynamic ZRAM via `zram-generator` (size = RAM, compression = zstd)
+
+## Btrfs Subvolume Topology
+- `@` mounted at `/` (options: `{{MOUNT_OPTS}}`)
+- `@home` mounted at `/home` (options: `{{MOUNT_OPTS}}`)
+- `@snapshots` mounted at `/.snapshots` (options: `{{MOUNT_OPTS}}`)
+- `@log` mounted at `/var/log` (options: `{{MOUNT_OPTS}}`)
+- `@pkg` mounted at `/var/cache/pacman/pkg` (options: `{{MOUNT_OPTS}}`)
+- `@libvirt` mounted at `/var/lib/libvirt/images` (`nodatacow` set via `chattr +C` to prevent VM disk fragmentation and latency)
+
+## Snapshot Management & Rollbacks
+- Snapper root config active (`/etc/snapper/configs/root`).
+- Pre/Post pacman transaction hooks enabled via `snap-pac`.
+- Automatic bootable snapshots in GRUB via `grub-btrfs` and `grub-btrfsd.service` (`inotify-tools`).
+- Btrfs Assistant GUI available via `btrfs-assistant`.
+
+## Virtualization & Networking Stack
+- **Native KVM / Libvirt**:
+  - `libvirtd.socket` enabled (modular daemons disabled to prevent unit conflict).
+  - Virtual network `default` (192.168.122.0/24 NAT) set to autostart.
+  - Polkit authorization configured for `%libvirt` group.
+  - UI client: `virt-manager` / `virt-viewer`.
+  - UEFI firmware & TPM: `edk2-ovmf`, `swtpm`.
+- **Docker + KVM Windows VM**:
+  - Quick-launcher CLI: `/usr/local/bin/windows-vm` (`install`, `launch`, `stop`, `status`, `delete`).
+  - Container engine: `docker.service` with KVM passthrough (`/dev/kvm`).
+  - Shared storage: `~/Windows` mapped to `/shared`.
+  - Display interface: Hardware RDP via `freerdp` on 127.0.0.1:3389 and Web viewer on 127.0.0.1:8006.
+- **Firewall Coexistence**:
+  - Firewall engine: `firewalld` (or UFW with Docker `DOCKER-USER` bypass rules).
+  - Docker's `FORWARD DROP` policy is prevented from blocking KVM `virbr0` outbound traffic.
+
+## User Desktop & Dotfiles Path Index
+- **Hyprland Config**: `~/.config/hypr/hyprland.conf`
+- **Hardware Overrides**: `~/.config/hypr/hardware.conf`
+- **Lock Screen**: `~/.config/hypr/hyprlock.conf`
+- **Idle Daemon**: `~/.config/hypr/hypridle.conf`
+- **Status Bar**: `~/.config/waybar/config.jsonc` and `~/.config/waybar/style.css`
+- **App Launcher**: `~/.config/rofi/config.rasi`
+- **Terminal Emulator**: `~/.config/alacritty/alacritty.toml`
+- **Notification Daemon**: `~/.config/mako/config`
+- **Shell**: `~/.zshrc` and prompt `~/.config/starship.toml`
+
+## System Operations Rules & Safety Guardrails
+1. **Never perform partial upgrades**: Always run `pacman -Syu` or `yay -Syu`. Never run `pacman -Sy <pkg>` without updating the full system.
+2. **Explicit confirmation for rollbacks**: Any command executing `snapper rollback` or modifying `/etc/fstab` requires explicit user confirmation before running.
+3. **VM Image CoW**: Never create raw qcow2 images directly under `@home` without verifying `nodatacow` attribute; always store production VM disks under `/var/lib/libvirt/images`.
