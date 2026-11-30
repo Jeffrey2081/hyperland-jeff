@@ -1,0 +1,8 @@
+# Temporary and build artifacts
+*.tar.gz
+*.qcow2
+*.iso
+*.fd
+*.log
+arch-hyprland-qemu/
+tmp/

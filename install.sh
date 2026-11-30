@@ -6,7 +6,7 @@ set -euo pipefail
 
 LOG_FILE="/var/log/arch-hyprland-install.log"
 INSTALL_DIR="/tmp/arch-hyprland"
-GITHUB_USER="${GITHUB_USER:-jeff}"
+GITHUB_USER="${GITHUB_USER:-Jeffrey2081}"
 GITHUB_REPO="${GITHUB_REPO:-arch-hyprland}"
 REPO_URL="${REPO_URL:-https://github.com/${GITHUB_USER}/${GITHUB_REPO}.git}"
 
@@ -51,7 +51,7 @@ timedatectl set-ntp true || true
 
 # 4. Network Connectivity Check
 echo "-> Verifying internet connectivity to archlinux.org..."
-if ! ping -c 1 -W 5 archlinux.org >/dev/null 2>&1; then
+if ! ping -c 1 -W 5 archlinux.org >/dev/null 2>&1 && ! ping -c 1 -W 5 1.1.1.1 >/dev/null 2>&1; then
     echo -e "\e[1;31m[ERROR] No internet connection detected.\e[0m" >&2
     echo ""
     echo "Please connect to a network before running the installer:"
@@ -87,23 +87,39 @@ fi
 echo "-> Installing installer prerequisites (git, dialog, pciutils, reflector)..."
 pacman -Sy --needed --noconfirm git dialog pciutils reflector
 
-# 7. Clone Repository cleanly into /tmp/arch-hyprland
+# 7. Clone or Copy Repository cleanly into /tmp/arch-hyprland
 echo "-> Fetching installation codebase..."
 if [[ -d "$INSTALL_DIR" ]]; then
     rm -rf "$INSTALL_DIR"
 fi
 
-# If running from a local repository (for container or offline tests), reuse it
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [[ -f "${SCRIPT_DIR}/setup.sh" && -f "${SCRIPT_DIR}/chroot-setup.sh" && "${SCRIPT_DIR}" != "$INSTALL_DIR" ]]; then
+SCRIPT_DIR=""
+if [[ -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fi
+
+if [[ -n "$SCRIPT_DIR" && -f "${SCRIPT_DIR}/setup.sh" && -f "${SCRIPT_DIR}/chroot-setup.sh" && "${SCRIPT_DIR}" != "$INSTALL_DIR" ]]; then
     echo "-> Copying local installer files from ${SCRIPT_DIR}..."
     cp -r "${SCRIPT_DIR}" "$INSTALL_DIR"
 else
-    echo "-> Cloning ${REPO_URL} into ${INSTALL_DIR}..."
-    git clone --depth=1 "$REPO_URL" "$INSTALL_DIR"
+    echo "-> Fetching installation codebase..."
+    # 1. Check if local test HTTP server is accessible
+    if curl -fs --connect-timeout 2 "${HTTP_REPO_URL:-http://10.0.2.2:8000}/arch-hyprland.tar.gz" -o /tmp/repo-probe.tar.gz 2>/dev/null; then
+        echo "✓ Local test HTTP server detected. Unpacking archive into ${INSTALL_DIR}..."
+        mkdir -p "$INSTALL_DIR"
+        tar -xzf /tmp/repo-probe.tar.gz -C "$INSTALL_DIR"
+        rm -f /tmp/repo-probe.tar.gz
+    elif [[ -n "${LOCAL_REPO_URL:-}" ]]; then
+        GIT_TERMINAL_PROMPT=0 git clone --depth=1 "$LOCAL_REPO_URL" "$INSTALL_DIR"
+    elif GIT_TERMINAL_PROMPT=0 git clone --depth=1 "$REPO_URL" "$INSTALL_DIR" 2>/dev/null; then
+        echo "✓ Cloned from GitHub."
+    else
+        echo "Failed to fetch arch-hyprland codebase from local server or GitHub ($REPO_URL)." >&2
+        exit 1
+    fi
 fi
 
 chmod +x "${INSTALL_DIR}/setup.sh" "${INSTALL_DIR}/chroot-setup.sh" "${INSTALL_DIR}/scripts/windows-vm"
 
-echo "-> Handing over execution to the interactive TUI setup..."
+echo "-> Handing over execution to setup.sh..."
 exec bash "${INSTALL_DIR}/setup.sh" </dev/tty

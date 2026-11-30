@@ -32,7 +32,7 @@ echo ""
 # 1. Timezone and Hardware Clock
 echo "-> Setting timezone to $SYS_TIMEZONE..."
 ln -sf "/usr/share/zoneinfo/$SYS_TIMEZONE" /etc/localtime
-hwclock --systohc
+hwclock --systohc 2>/dev/null || true
 
 # 2. Locale and Keyboard
 echo "-> Configuring locales and keyboard keymap..."
@@ -72,6 +72,10 @@ pacman -Sy --noconfirm
 
 # 5. User Creation & Privileges
 echo "-> Creating primary user '$SYS_USER'..."
+for grp in wheel libvirt kvm docker video input audio; do
+    groupadd -f "$grp"
+done
+
 if ! id "$SYS_USER" >/dev/null 2>&1; then
     useradd -m -G wheel,libvirt,kvm,docker,video,input -s /bin/zsh "$SYS_USER"
 else
@@ -81,7 +85,7 @@ fi
 # Enable sudo for wheel group cleanly
 echo "-> Granting sudo permissions to %wheel group..."
 mkdir -p /etc/sudoers.d
-echo "%wheel ALL=(ALL:ALL) ALL" > /etc/sudoers.d/10-wheel
+echo "%wheel ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/10-wheel
 chmod 440 /etc/sudoers.d/10-wheel
 visudo -cf /etc/sudoers.d/10-wheel
 
@@ -126,8 +130,6 @@ if lspci -k 2>/dev/null | grep -Ei 'VGA|3D|Display' | grep -qi 'NVIDIA'; then
 fi
 
 if [[ "$NVIDIA_DETECTED" == "true" ]]; then
-    # Distinguish Turing+ vs legacy Maxwell/Pascal
-    # Turing+ GPUs: RTX 20xx, GTX 16xx, RTX 30xx, RTX 40xx, etc.
     if lspci -k 2>/dev/null | grep -Ei 'VGA|3D|Display' | grep -qiE 'RTX|GTX 16|TU10|TU11|GA10|AD10'; then
         echo "-> Modern NVIDIA Turing+ GPU detected. Installing nvidia-open-dkms stack..."
         GPU_DRIVER="nvidia-open-dkms"
@@ -157,15 +159,15 @@ if [[ "$IS_VM" == "true" ]]; then
     case "$VIRT_TYPE" in
         kvm|qemu)
             pacman -S --needed --noconfirm qemu-guest-agent || true
-            systemctl enable qemu-guest-agent || true
+            systemctl enable qemu-guest-agent 2>/dev/null || true
             ;;
         oracle)
             pacman -S --needed --noconfirm virtualbox-guest-utils || true
-            systemctl enable vboxservice || true
+            systemctl enable vboxservice 2>/dev/null || true
             ;;
         vmware)
             pacman -S --needed --noconfirm open-vm-tools || true
-            systemctl enable vmtoolsd || true
+            systemctl enable vmtoolsd 2>/dev/null || true
             ;;
     esac
 fi
@@ -296,22 +298,14 @@ else
 fi
 mkinitcpio -P
 
-# 9. Configure and Install GRUB UEFI
-echo "-> Installing and configuring GRUB bootloader..."
-grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=GRUB --recheck
-
-if [[ "$GPU_DRIVER" == "nvidia-open-dkms" ]]; then
-    sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="\(.*\)"/GRUB_CMDLINE_LINUX_DEFAULT="\1 nvidia_drm.modeset=1"/' /etc/default/grub
-fi
-grub-mkconfig -o /boot/grub/grub.cfg
-
-# 10. Snapper & grub-btrfs Configuration
-echo "-> Initializing Snapper root config..."
-# Clean any auto-created snapshots folder
+# 9. Snapper & grub-btrfs Configuration (Run BEFORE grub-mkconfig!)
+echo "-> Initializing Snapper root config and linking @snapshots subvolume..."
+# Clean any auto-created snapshots directory/subvolume
 umount /.snapshots 2>/dev/null || true
 rm -rf /.snapshots
 snapper --no-dbus -c root create-config /
 btrfs subvolume delete /.snapshots 2>/dev/null || true
+rm -rf /.snapshots
 mkdir -p /.snapshots
 mount -a || true
 chmod 750 /.snapshots
@@ -322,6 +316,23 @@ sed -i 's/^TIMELINE_LIMIT_DAILY=.*/TIMELINE_LIMIT_DAILY="7"/' /etc/snapper/confi
 sed -i 's/^TIMELINE_LIMIT_WEEKLY=.*/TIMELINE_LIMIT_WEEKLY="2"/' /etc/snapper/configs/root
 sed -i 's/^TIMELINE_LIMIT_MONTHLY=.*/TIMELINE_LIMIT_MONTHLY="0"/' /etc/snapper/configs/root
 sed -i 's/^TIMELINE_LIMIT_YEARLY=.*/TIMELINE_LIMIT_YEARLY="0"/' /etc/snapper/configs/root
+
+# 10. Configure and Install GRUB UEFI
+echo "-> Installing and configuring GRUB bootloader..."
+grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=GRUB --recheck
+
+if [[ "$GPU_DRIVER" == "nvidia-open-dkms" ]]; then
+    sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="\(.*\)"/GRUB_CMDLINE_LINUX_DEFAULT="\1 nvidia_drm.modeset=1"/' /etc/default/grub
+fi
+
+if [[ "$IS_VM" == "true" ]]; then
+    echo "-> Configuring serial console for VM diagnostics..."
+    sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="\(.*\)"/GRUB_CMDLINE_LINUX_DEFAULT="\1 console=tty0 console=ttyS0,115200"/' /etc/default/grub
+    echo 'GRUB_TERMINAL="console serial"' >> /etc/default/grub
+    echo 'GRUB_SERIAL_COMMAND="serial --speed=115200 --unit=0 --word=8 --parity=no --stop=1"' >> /etc/default/grub
+fi
+
+grub-mkconfig -o /boot/grub/grub.cfg
 
 # 11. Virtualization & Firewall Configuration
 echo "-> Configuring KVM / Libvirt permissions and default network..."
@@ -338,13 +349,35 @@ ln -sf /etc/libvirt/qemu/networks/default.xml /etc/libvirt/qemu/networks/autosta
 
 # Network firewall backend
 mkdir -p /etc/libvirt
-cat << 'EOF' >> /etc/libvirt/network.conf
+cat << 'EOF' > /etc/libvirt/network.conf
 firewall_backend = "iptables"
 EOF
 
-# Ensure virbr0 / libvirt and docker coexist in firewalld
-echo "-> Setting up firewall rules for KVM and Docker coexistence..."
+# Ensure virbr0 / libvirt and docker coexist cleanly in firewalld
+echo "-> Configuring firewalld zones for KVM (virbr0) and Docker (docker0)..."
+# Ensure UFW is disabled and masked to prevent dual firewall conflicts
+systemctl disable ufw.service 2>/dev/null || true
+systemctl mask ufw.service 2>/dev/null || true
+
 mkdir -p /etc/firewalld/zones
+cat << 'EOF' > /etc/firewalld/zones/libvirt.xml
+<?xml version="1.0" encoding="utf-8"?>
+<zone target="ACCEPT">
+  <short>libvirt</short>
+  <description>Zone for libvirt virtual machine traffic</description>
+  <interface name="virbr0"/>
+  <forward/>
+</zone>
+EOF
+
+cat << 'EOF' > /etc/firewalld/zones/trusted.xml
+<?xml version="1.0" encoding="utf-8"?>
+<zone target="ACCEPT">
+  <short>Trusted</short>
+  <description>All network connections are accepted.</description>
+  <interface name="docker0"/>
+</zone>
+EOF
 
 # 12. Install AUR Helper (yay-bin) as the non-root user
 echo "-> Compiling and installing yay-bin as user '$SYS_USER'..."
@@ -387,6 +420,10 @@ cp -r /root/arch-hyprland/configs/* /etc/skel/.config/
 cp /root/arch-hyprland/configs/.zshrc /etc/skel/.zshrc
 cp /root/arch-hyprland/configs/starship.toml /etc/skel/.config/starship.toml
 
+# Ensure wallpaper path consistency (both .png and .jpg symlinked)
+ln -sf "${USER_HOME}/.config/hypr/wallpaper.png" "${USER_HOME}/.config/hypr/wallpaper.jpg" 2>/dev/null || true
+ln -sf "/etc/skel/.config/hypr/wallpaper.png" "/etc/skel/.config/hypr/wallpaper.jpg" 2>/dev/null || true
+
 # Hardware cursor overrides for Hyprland
 if [[ "$GPU_DRIVER" == "nvidia-open-dkms" || "$IS_VM" == "true" ]]; then
     echo "-> Enabling native no_hardware_cursors in Hyprland hardware configuration..."
@@ -407,21 +444,25 @@ fi
 echo "-> Generating ~/.gemini/GEMINI.md blueprint and self-healing skill..."
 mkdir -p "${USER_HOME}/.gemini/config/skills/arch-troubleshooter"
 
-KERNEL_VER=$(uname -r)
-sed \
-    -e "s/{{ARCH}}/x86_64/g" \
-    -e "s/{{KERNEL_VERSION}}/$KERNEL_VER/g" \
-    -e "s/{{CPU_VENDOR}}/$CPU_VENDOR/g" \
-    -e "s/{{CPU_MODEL}}/$CPU_MODEL/g" \
-    -e "s/{{GPU_MODEL}}/$GPU_MODEL/g" \
-    -e "s/{{GPU_DRIVER}}/$GPU_DRIVER/g" \
-    -e "s/{{DISK_TYPE}}/$STORAGE_TYPE/g" \
-    -e "s|{{TARGET_DISK}}|$TARGET_DISK|g" \
-    -e "s|{{MOUNT_OPTS}}|$MOUNT_OPTS|g" \
-    /root/arch-hyprland/.gemini/GEMINI.md.template > "${USER_HOME}/.gemini/GEMINI.md"
+if [[ -f "/root/arch-hyprland/.gemini/GEMINI.md.template" ]]; then
+    KERNEL_VER=$(uname -r)
+    sed \
+        -e "s/{{ARCH}}/x86_64/g" \
+        -e "s/{{KERNEL_VERSION}}/$KERNEL_VER/g" \
+        -e "s/{{CPU_VENDOR}}/$CPU_VENDOR/g" \
+        -e "s/{{CPU_MODEL}}/$CPU_MODEL/g" \
+        -e "s/{{GPU_MODEL}}/$GPU_MODEL/g" \
+        -e "s/{{GPU_DRIVER}}/$GPU_DRIVER/g" \
+        -e "s/{{DISK_TYPE}}/$STORAGE_TYPE/g" \
+        -e "s|{{TARGET_DISK}}|$TARGET_DISK|g" \
+        -e "s|{{MOUNT_OPTS}}|$MOUNT_OPTS|g" \
+        /root/arch-hyprland/.gemini/GEMINI.md.template > "${USER_HOME}/.gemini/GEMINI.md"
+fi
 
-cp /root/arch-hyprland/.gemini/config/skills/arch-troubleshooter/SKILL.md \
-   "${USER_HOME}/.gemini/config/skills/arch-troubleshooter/SKILL.md"
+if [[ -f "/root/arch-hyprland/.gemini/config/skills/arch-troubleshooter/SKILL.md" ]]; then
+    cp /root/arch-hyprland/.gemini/config/skills/arch-troubleshooter/SKILL.md \
+       "${USER_HOME}/.gemini/config/skills/arch-troubleshooter/SKILL.md"
+fi
 
 # 17. User Directory Structure & Permissions
 echo "-> Initializing XDG user directories and setting ownership..."
