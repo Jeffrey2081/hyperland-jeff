@@ -113,6 +113,16 @@ else
     log_fail "Super+R did not open Rofi layer"
 fi
 
+# Ensure no special workspace is active before testing scratchpad toggles
+CUR_SP=$(hctl -j monitors | jq -r '.[0].specialWorkspace.name // ""' 2>/dev/null || true)
+if [ "$CUR_SP" = "special:terminal" ]; then
+    ykey 125:1 41:1 41:0 125:0
+    sleep 0.5
+elif [ "$CUR_SP" = "special:monitor" ]; then
+    ykey 125:1 42:1 48:1 48:0 42:0 125:0
+    sleep 0.5
+fi
+
 # 3. Super + Grave -> special:terminal toggles open and closed
 ykey 125:1 41:1 41:0 125:0
 sleep 1.5
@@ -224,9 +234,9 @@ else
     log_fail "Waybar Arch icon click did not open Rofi"
 fi
 
-# Click SwayNC notification pill on Waybar (left module right after clock)
+# Click SwayNC notification pill on Waybar (top-right immediately before custom/power)
 SWAYNC_OPENED=0
-for pill_x in 204 192 216; do
+for pill_x in $((MON_W - 44)) $((MON_W - 48)) $((MON_W - 38)) $((MON_W - 54)); do
     ymove_click "$pill_x" 13
     sleep 0.7
     if hctl layers | grep -qi "swaync-control-center"; then

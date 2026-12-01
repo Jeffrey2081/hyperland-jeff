@@ -15,16 +15,18 @@ configuration {
 }
 
 * {
-    bg: rgba(30, 34, 42, 0.80);
-    bg-alt: rgba(40, 44, 52, 0.65);
-    border-col: rgba(255, 255, 255, 0.12);
-    selected-col: rgba(129, 161, 193, 0.18);
+    bg: #1e222ad9;
+    bg-alt: #282c34cc;
+    border-col: #ffffff1f;
+    border-subtle: #ffffff14;
+    selected-col: #81a1c133;
+    selected-border: #81a1c159;
     blue: #81a1c1;
     fg: #abb2bf;
     fg-alt: #5c6370;
     accent: #61afef;
 
-    background-color: transparent;
+    background-color: #00000000;
     text-color: @fg;
     margin: 0;
     padding: 0;
@@ -36,22 +38,22 @@ window {
     anchor: center;
     width: 580px;
     background-color: @bg;
-    border: 1px solid;
+    border: 1px;
     border-color: @border-col;
     border-radius: 16px;
     padding: 18px;
-    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5);
 }
 
 mainbox {
-    background-color: transparent;
+    background-color: #00000000;
     children: [inputbar, listview];
     spacing: 12px;
 }
 
 inputbar {
     background-color: @bg-alt;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px;
+    border-color: @border-subtle;
     border-radius: 10px;
     padding: 8px 14px;
     children: [prompt, entry];
@@ -59,16 +61,15 @@ inputbar {
 }
 
 prompt {
-    background-color: transparent;
-    text-color: @blue;
+    background-color: #00000000;
+    text-color: @accent;
     padding: 2px 4px;
-    font-size: 13px;
-    font-weight: bold;
+    font: "JetBrainsMono Nerd Font Bold 13";
     vertical-align: 0.5;
 }
 
 entry {
-    background-color: transparent;
+    background-color: #00000000;
     text-color: @fg;
     placeholder: "Search applications, commands, windows...";
     placeholder-color: @fg-alt;
@@ -76,7 +77,7 @@ entry {
 }
 
 listview {
-    background-color: transparent;
+    background-color: #00000000;
     columns: 1;
     lines: 7;
     spacing: 4px;
@@ -86,17 +87,30 @@ listview {
 }
 
 element {
-    background-color: transparent;
+    background-color: #00000000;
     text-color: @fg;
     border-radius: 8px;
     padding: 8px 12px;
     spacing: 12px;
 }
 
-element selected {
+element normal.normal,
+element normal.urgent,
+element normal.active,
+element alternate.normal,
+element alternate.urgent,
+element alternate.active {
+    background-color: #00000000;
+    text-color: @fg;
+}
+
+element selected.normal,
+element selected.urgent,
+element selected.active {
     background-color: @selected-col;
     text-color: #ffffff;
-    border: 1px solid rgba(129, 161, 193, 0.35);
+    border: 1px;
+    border-color: @selected-border;
 }
 
 element-icon {

@@ -9,7 +9,6 @@
   "modules-left": [
     "custom/arch",
     "clock",
-    "custom/notification",
     "custom/vm_status"
   ],
 
@@ -23,6 +22,7 @@
     "cpu",
     "network",
     "bluetooth",
+    "custom/notification",
     "custom/power"
   ],
 

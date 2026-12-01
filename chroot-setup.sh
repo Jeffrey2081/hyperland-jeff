@@ -259,6 +259,9 @@ pacman -S --needed --noconfirm \
     zathura-pdf-mupdf \
     flatpak \
     papirus-icon-theme \
+    adw-gtk-theme \
+    qt5ct \
+    qt6ct \
     noto-fonts \
     noto-fonts-cjk \
     noto-fonts-emoji \

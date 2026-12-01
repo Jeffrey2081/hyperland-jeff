@@ -3,8 +3,8 @@ set -e
 
 echo "=== GUEST SETUP STAGE 1: SDDM ASTRONAUT THEME ==="
 
-# 1. Install Qt6 multimedia & QML dependencies for SDDM, swayosd, jq, swaync, sushi, ydotool, wtype
-pacman -Sy --noconfirm qt6-multimedia qt6-declarative qt6-5compat qt6-svg qt6-virtualkeyboard qt6-multimedia-ffmpeg swayosd jq swaync sushi ydotool wtype
+# 1. Install Qt6 multimedia & QML dependencies for SDDM, swayosd, jq, swaync, sushi, ydotool, wtype, adw-gtk-theme, qt5ct, qt6ct
+pacman -Sy --noconfirm qt6-multimedia qt6-declarative qt6-5compat qt6-svg qt6-virtualkeyboard qt6-multimedia-ffmpeg swayosd jq swaync sushi ydotool wtype adw-gtk-theme qt5ct qt6ct
 
 # 2. Setup user config directories
 mkdir -p /home/jeff/.config/hypr \
@@ -12,6 +12,8 @@ mkdir -p /home/jeff/.config/hypr \
          /home/jeff/.config/swayosd \
          /home/jeff/.config/swaync \
          /home/jeff/.config/Thunar \
+         /home/jeff/.config/gtk-3.0 \
+         /home/jeff/.config/gtk-4.0 \
          /home/jeff/.config/rofi \
          /home/jeff/.config/waybar \
          /home/jeff/.config/alacritty \
@@ -34,6 +36,8 @@ curl -fsSL http://10.0.2.2:8089/configs/swaync/config.json -o /home/jeff/.config
 curl -fsSL http://10.0.2.2:8089/configs/swaync/style.css -o /home/jeff/.config/swaync/style.css
 curl -fsSL http://10.0.2.2:8089/configs/Thunar/uca.xml -o /home/jeff/.config/Thunar/uca.xml
 curl -fsSL http://10.0.2.2:8089/configs/Thunar/accels.scm -o /home/jeff/.config/Thunar/accels.scm
+curl -fsSL http://10.0.2.2:8089/configs/gtk-3.0/settings.ini -o /home/jeff/.config/gtk-3.0/settings.ini
+curl -fsSL http://10.0.2.2:8089/configs/gtk-4.0/settings.ini -o /home/jeff/.config/gtk-4.0/settings.ini
 curl -fsSL http://10.0.2.2:8089/configs/rofi/config.rasi -o /home/jeff/.config/rofi/config.rasi
 curl -fsSL http://10.0.2.2:8089/configs/waybar/config.jsonc -o /home/jeff/.config/waybar/config.jsonc
 curl -fsSL http://10.0.2.2:8089/configs/waybar/style.css -o /home/jeff/.config/waybar/style.css
