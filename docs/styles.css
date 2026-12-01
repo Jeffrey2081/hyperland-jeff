@@ -112,23 +112,6 @@ kbd {
   font-size: 1.1rem;
 }
 
-.ws-dots {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-}
-
-.dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: #4c566a;
-}
-
-.dot.active {
-  background: var(--blue);
-}
-
 .nav-links {
   display: flex;
   align-items: center;
@@ -567,10 +550,6 @@ kbd {
 }
 
 @media (max-width: 680px) {
-  .ws-dots {
-    display: none;
-  }
-
   .waybar-inner {
     flex-wrap: wrap;
   }
