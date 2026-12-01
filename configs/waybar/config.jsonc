@@ -17,7 +17,7 @@
   ],
 
   "modules-right": [
-    "group/audio",
+    "wireplumber",
     "memory",
     "cpu",
     "network",
@@ -25,20 +25,6 @@
     "custom/notification",
     "custom/power"
   ],
-
-  "group/audio": {
-    "orientation": "inherit",
-    "drawer": {
-      "transition-duration": 250,
-      "children-class": "not-audio",
-      "transition-left-to-right": false,
-      "click-to-reveal": true
-    },
-    "modules": [
-      "wireplumber",
-      "pulseaudio/slider"
-    ]
-  },
 
   "custom/arch": {
     "format": "󰣇",
@@ -119,21 +105,17 @@
     "format": "{icon} {volume}%",
     "format-muted": "󰝟 Muted",
     "format-icons": ["", "", ""],
+    "tooltip-format": "Vol:   {volume}%  [{node_name}]",
+    "on-click": "/usr/local/bin/volume-popup",
     "on-click-right": "pavucontrol",
     "on-click-middle": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
     "scroll-step": 2
   },
 
-  "pulseaudio/slider": {
-    "min": 0,
-    "max": 100,
-    "orientation": "horizontal"
-  },
-
   "memory": {
     "interval": 5,
     "format": "󰍛 {used:0.2f} GiB",
-    "tooltip-format": "RAM: {used:0.2f} / {total:0.2f} GiB ({percentage}%)",
+    "tooltip-format": "RAM:   {used:0.2f} / {total:0.2f} GiB  ({percentage}%)",
     "on-click": "alacritty -e btop"
   },
 
@@ -141,6 +123,7 @@
     "interval": 2,
     "format": "󰘚 {usage}%",
     "tooltip": true,
+    "tooltip-format": "CPU:   {usage}%  ({avg_frequency} GHz)",
     "on-click": "alacritty -e btop"
   },
 
@@ -148,7 +131,7 @@
     "format-wifi": " {signalStrength}%",
     "format-ethernet": "󰈀 {ipaddr}",
     "format-disconnected": "󰤭 Offline",
-    "tooltip-format": "{ifname}: {ipaddr}/{cidr} via {gwaddr}",
+    "tooltip-format": "Net:   {ifname}  {ipaddr}/{cidr}\nGW:    {gwaddr}",
     "on-click": "alacritty -e nmtui"
   },
 

@@ -263,6 +263,7 @@ pacman -S --needed --noconfirm \
     adw-gtk-theme \
     gnome-themes-extra \
     gsettings-desktop-schemas \
+    python-gobject \
     qt5ct \
     qt6ct \
     noto-fonts \
@@ -466,6 +467,7 @@ echo "-> Installing helper scripts and desktop entries..."
 install -m 755 "${STAGE_DIR}/scripts/windows-vm" /usr/local/bin/windows-vm
 install -m 755 "${STAGE_DIR}/scripts/bing-wallpaper" /usr/local/bin/bing-wallpaper
 install -m 755 "${STAGE_DIR}/scripts/powermenu" /usr/local/bin/powermenu
+install -m 755 "${STAGE_DIR}/scripts/volume-popup" /usr/local/bin/volume-popup
 install -m 644 "${STAGE_DIR}/assets/windows-vm.desktop" /usr/share/applications/windows-vm.desktop
 install -m 644 "${STAGE_DIR}/assets/windows-vm-install.desktop" /usr/share/applications/windows-vm-install.desktop
 

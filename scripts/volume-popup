@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""Compact frosted volume drop-down popup for Waybar."""
+
+import os
+import re
+import signal
+import subprocess
+import sys
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+from gi.repository import Gdk, GLib, Gtk
+
+PID_PATH = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "volume-popup.pid")
+
+CSS = b"""
+window#volume-popup {
+    background-color: rgba(30, 34, 42, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px;
+    color: #eceff4;
+}
+
+box#popup-box {
+    padding: 8px 12px;
+}
+
+button#mute-btn {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    color: #61afef;
+    font-family: "FiraCode Nerd Font Mono", "JetBrainsMono Nerd Font Mono", sans-serif;
+    font-size: 14px;
+    padding: 4px 6px;
+    border-radius: 8px;
+}
+
+button#mute-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+button#mute-btn.muted {
+    color: #e06c75;
+}
+
+scale#vol-scale {
+    min-width: 120px;
+}
+
+scale#vol-scale trough {
+    min-height: 5px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+scale#vol-scale highlight {
+    min-height: 5px;
+    border-radius: 999px;
+    background-color: #61afef;
+}
+
+scale#vol-scale slider {
+    min-width: 14px;
+    min-height: 14px;
+    margin: -5px 0;
+    border-radius: 999px;
+    background-color: #eceff4;
+    border: none;
+    box-shadow: none;
+}
+
+label#pct-label {
+    color: #eceff4;
+    font-family: "FiraCode Nerd Font Mono", "JetBrainsMono Nerd Font Mono", sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+}
+"""
+
+
+def toggle_existing() -> bool:
+    if not os.path.exists(PID_PATH):
+        return False
+    try:
+        with open(PID_PATH, "r", encoding="utf-8") as fh:
+            old_pid = int(fh.read().strip())
+        if old_pid != os.getpid():
+            os.kill(old_pid, signal.SIGTERM)
+            try:
+                os.remove(PID_PATH)
+            except FileNotFoundError:
+                pass
+            return True
+    except (ValueError, ProcessLookupError, PermissionError, OSError):
+        try:
+            os.remove(PID_PATH)
+        except FileNotFoundError:
+            pass
+    return False
+
+
+def get_audio_state() -> tuple[int, bool]:
+    out = subprocess.check_output(
+        ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"],
+        text=True,
+        stderr=subprocess.DEVNULL,
+    ).strip()
+    m = re.search(r"Volume:\s*([0-9.]+)", out)
+    vol = int(round(float(m.group(1)) * 100)) if m else 50
+    vol = max(0, min(100, vol))
+    muted = "[MUTED]" in out
+    return vol, muted
+
+
+class VolumePopup(Gtk.Application):
+    def __init__(self) -> None:
+        GLib.set_prgname("volume-popup")
+        super().__init__()
+        self._syncing = False
+        self._seen_active = False
+
+    def do_activate(self) -> None:
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(),
+            provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+        )
+
+        win = Gtk.ApplicationWindow(application=self)
+        win.set_name("volume-popup")
+        win.set_title("Volume")
+        win.set_decorated(False)
+        win.set_resizable(False)
+        win.set_default_size(240, 56)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        box.set_name("popup-box")
+        box.set_valign(Gtk.Align.CENTER)
+        win.set_child(box)
+
+        self.mute_btn = Gtk.Button()
+        self.mute_btn.set_name("mute-btn")
+        self.mute_btn.connect("clicked", self._on_mute_clicked)
+        box.append(self.mute_btn)
+
+        self.scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+        self.scale.set_name("vol-scale")
+        self.scale.set_draw_value(False)
+        self.scale.set_hexpand(True)
+        self.scale.connect("value-changed", self._on_scale_changed)
+        box.append(self.scale)
+
+        self.pct_label = Gtk.Label()
+        self.pct_label.set_name("pct-label")
+        self.pct_label.set_width_chars(4)
+        self.pct_label.set_xalign(1.0)
+        box.append(self.pct_label)
+
+        self._refresh_state()
+
+        key_ctrl = Gtk.EventControllerKey()
+        key_ctrl.connect("key-pressed", self._on_key_pressed)
+        win.add_controller(key_ctrl)
+
+        win.connect("notify::is-active", self._on_active_changed)
+        self.win = win
+        win.present()
+
+    def _refresh_state(self) -> None:
+        try:
+            vol, muted = get_audio_state()
+        except Exception:
+            vol, muted = 50, False
+
+        self._syncing = True
+        self.scale.set_value(vol)
+        self._syncing = False
+        self._update_labels(vol, muted)
+
+    def _update_labels(self, vol: int, muted: bool) -> None:
+        self.pct_label.set_text(f"{vol}%")
+        if muted:
+            self.mute_btn.set_label("󰝟")
+            self.mute_btn.add_css_class("muted")
+        else:
+            icon = "" if vol == 0 else ("" if vol < 50 else "")
+            self.mute_btn.set_label(icon)
+            self.mute_btn.remove_css_class("muted")
+
+    def _on_mute_clicked(self, _btn: Gtk.Button) -> None:
+        subprocess.run(
+            ["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"],
+            check=False,
+        )
+        self._refresh_state()
+
+    def _on_scale_changed(self, scale: Gtk.Scale) -> None:
+        if self._syncing:
+            return
+        vol = int(round(scale.get_value()))
+        subprocess.run(
+            ["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", f"{vol}%"],
+            check=False,
+        )
+        try:
+            _, muted = get_audio_state()
+        except Exception:
+            muted = False
+        self._update_labels(vol, muted)
+
+    def _on_key_pressed(self, _ctrl, keyval: int, _keycode: int, _state) -> bool:
+        if keyval == Gdk.KEY_Escape:
+            self.quit()
+            return True
+        return False
+
+    def _on_active_changed(self, win: Gtk.Window, _pspec) -> None:
+        if win.is_active():
+            self._seen_active = True
+        elif self._seen_active:
+            GLib.idle_add(self.quit)
+
+
+def main() -> int:
+    if toggle_existing():
+        return 0
+
+    with open(PID_PATH, "w", encoding="utf-8") as fh:
+        fh.write(str(os.getpid()))
+
+    def _handle_term(_signum, _frame):
+        sys.exit(0)
+
+    signal.signal(signal.SIGTERM, _handle_term)
+
+    app = VolumePopup()
+    try:
+        return app.run(None)
+    finally:
+        try:
+            if os.path.exists(PID_PATH):
+                with open(PID_PATH, "r", encoding="utf-8") as fh:
+                    if fh.read().strip() == str(os.getpid()):
+                        os.remove(PID_PATH)
+        except OSError:
+            pass
+
+
+if __name__ == "__main__":
+    sys.exit(main())

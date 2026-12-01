@@ -186,10 +186,20 @@ hl.window_rule({
 
 hl.window_rule({
     name   = "float-pavucontrol",
-    match  = { class = "^(pavucontrol)$" },
+    match  = { class = "^(pavucontrol|org\\.pulseaudio\\.pavucontrol)$" },
     float  = true,
     size   = "640 450",
     center = true,
+})
+
+hl.window_rule({
+    name    = "volume-popup",
+    match   = { class = "^(volume-popup)$" },
+    float   = true,
+    pin     = true,
+    no_anim = true,
+    size    = "240 56",
+    move    = "(monitor_w-360) 34",
 })
 
 hl.window_rule({
