@@ -55,7 +55,7 @@ else
         disk_name=$(echo "$line" | awk '{print $1}')
         disk_info=$(echo "$line" | awk '{$1=""; print $0}' | sed 's/^ *//')
         AVAILABLE_DISKS+=("$disk_name" "$disk_info")
-    done < <(lsblk -d -p -n -l -o NAME,SIZE,MODEL | grep -v "loop" | grep -v "airootfs")
+    done < <(lsblk -d -p -n -l -o NAME,SIZE,MODEL,TYPE | awk '$NF=="disk" && $1 !~ /^\/dev\/(loop|fd|sr|zram)/ { $NF=""; sub(/[[:space:]]+$/, ""); print }')
 
     if [ ${#AVAILABLE_DISKS[@]} -eq 0 ]; then
         dialog --title "$DIALOG_TITLE" --msgbox "Error: No candidate installation disks found." 8 50 </dev/tty >/dev/tty
