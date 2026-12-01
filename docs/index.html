@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Arch Linux + Hyprland Workstation</title>
+  <meta name="description" content="Automated Arch Linux installer with native Hyprland 0.57.2 Lua configuration, Btrfs Snapper rollbacks, frosted Waybar, and unified Nordic dark mode.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="waybar" role="banner">
+    <div class="waybar-inner">
+      <a class="brand" href="#top" aria-label="Arch Linux plus Hyprland home">
+        <span class="brand-glyph" aria-hidden="true">󰣇</span>
+        <span class="brand-title">arch-hyprland</span>
+      </a>
+
+      <div class="ws-dots" aria-hidden="true">
+        <span class="dot active"></span>
+        <span class="dot"></span>
+        <span class="dot"></span>
+        <span class="dot"></span>
+      </div>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#features">Features</a>
+        <a href="#keybinds">Keybinds</a>
+        <a href="#install">Install</a>
+        <a class="nav-gh" href="https://github.com/Jeffrey2081/hyperland-jeff" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top" class="container">
+    <section class="hero" aria-labelledby="hero-title">
+      <p class="eyebrow">Native Wayland · Hyprland 0.57.2 · Nordic / OneDark</p>
+      <h1 id="hero-title">Arch Linux + Hyprland Workstation</h1>
+      <p class="hero-lead">Automated UEFI Arch Linux installer with native Lua compositor config, Btrfs Snapper rollbacks, frosted Waybar UI, and unified dark theming across every toolkit.</p>
+
+      <div class="terminal-box" role="region" aria-label="One-line install command">
+        <div class="terminal-bar">
+          <div class="win-dots" aria-hidden="true">
+            <span class="wd red"></span>
+            <span class="wd yellow"></span>
+            <span class="wd green"></span>
+          </div>
+          <span class="terminal-title">archiso ~ zsh</span>
+          <button type="button" id="copy-install-btn" class="copy-btn" aria-live="polite">Copy</button>
+        </div>
+        <pre class="terminal-code"><code id="install-cmd"><span class="prompt">$</span> curl -fsSL https://raw.githubusercontent.com/Jeffrey2081/hyperland-jeff/main/install.sh | bash</code></pre>
+      </div>
+
+      <div class="hero-actions">
+        <a class="btn-primary" href="#install">4-Step Quickstart</a>
+        <a class="btn-ghost" href="https://github.com/Jeffrey2081/hyperland-jeff" target="_blank" rel="noopener noreferrer">Browse Source</a>
+      </div>
+    </section>
+
+    <section id="features" class="section" aria-labelledby="features-title">
+      <div class="section-head">
+        <h2 id="features-title">Architecture &amp; Features</h2>
+        <p>Configured automatically during chroot setup without manual post-install patching.</p>
+      </div>
+
+      <div class="feature-grid">
+        <article class="card">
+          <h3>Native Hyprland 0.57.2 Lua</h3>
+          <p>Pure <code>hyprland.lua</code> and hardware-probed <code>hardware.lua</code> configuration with Apple-tuned Bezier curves and zero legacy boilerplate.</p>
+        </article>
+
+        <article class="card">
+          <h3>Btrfs Subvolumes &amp; ZRAM</h3>
+          <p>Dedicated <code>@</code>, <code>@home</code>, <code>@snapshots</code>, <code>@log</code>, <code>@pkg</code>, and <code>@libvirt</code> (<code>nodatacow</code>) layouts backed by Snapper, <code>grub-btrfsd</code>, and <code>zram0</code> swap.</p>
+        </article>
+
+        <article class="card">
+          <h3>Frosted Waybar &amp; SwayNC</h3>
+          <p>Single-strip translucent Waybar paired with a GTK4 <code>volume-popup</code> drop-down slider, rounded frosted tooltips, SwayOSD HUD, and SwayNC drawer.</p>
+        </article>
+
+        <article class="card">
+          <h3>Mission Control Overview</h3>
+          <p>Press <kbd>Super</kbd> + <kbd>Tab</kbd> for a multi-window workspace overview via Hyprexpo with Rofi window-switcher fallback.</p>
+        </article>
+
+        <article class="card">
+          <h3>Scratchpad Drawers</h3>
+          <p>Instant floating overlays ready on boot: <kbd>Super</kbd> + <kbd>Grave</kbd> for Alacritty and <kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd> for <code>btop</code>.</p>
+        </article>
+
+        <article class="card">
+          <h3>Quick Look Previews</h3>
+          <p>Select any file in Thunar and press <kbd>Space</kbd> for instant Quick Look previews powered by GNOME Sushi.</p>
+        </article>
+
+        <article class="card">
+          <h3>Unified Cross-Toolkit Dark Mode</h3>
+          <p>Portal <code>prefer-dark</code>, Nordic GTK2/3/4 theming, system-wide Qt5/Qt6 <code>nordic.conf</code> palettes, Chromium Wayland flags, and VS Code dark defaults.</p>
+        </article>
+
+        <article class="card">
+          <h3>Layan Cursors &amp; SDDM Theme</h3>
+          <p>Borderless <code>Layan-white-cursors</code> wired across Hyprcursor, Xcursor, GTK, and font/icon defaults alongside SDDM Astronaut greeter.</p>
+        </article>
+
+        <article class="card">
+          <h3>Optional Windows 11 VM</h3>
+          <p>Coexisting <code>firewalld</code> zones keep Docker and KVM <code>virbr0</code> NAT working together for <code>virt-manager</code> and <code>windows-vm</code>.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="keybinds" class="section" aria-labelledby="keybinds-title">
+      <div class="section-head">
+        <h2 id="keybinds-title">Keybindings Reference</h2>
+        <p>Filter core Hyprland shortcuts by category or search by key or action.</p>
+      </div>
+
+      <div class="keybind-controls">
+        <div class="filter-group" role="group" aria-label="Filter keybindings by category">
+          <button type="button" class="filter-btn active" data-category="all">All</button>
+          <button type="button" class="filter-btn" data-category="window">Window Management</button>
+          <button type="button" class="filter-btn" data-category="launchers">Launchers</button>
+          <button type="button" class="filter-btn" data-category="scratchpads">Scratchpads</button>
+          <button type="button" class="filter-btn" data-category="system">System</button>
+        </div>
+
+        <label class="search-wrap" for="keybind-search">
+          <span class="sr-only">Search keybindings</span>
+          <input id="keybind-search" type="search" placeholder="Filter keys or actions..." autocomplete="off">
+        </label>
+      </div>
+
+      <div class="table-card">
+        <table class="keybind-table">
+          <thead>
+            <tr>
+              <th scope="col">Shortcut</th>
+              <th scope="col">Category</th>
+              <th scope="col">Action</th>
+            </tr>
+          </thead>
+          <tbody id="keybind-rows">
+            <tr data-category="launchers">
+              <td><kbd>Super</kbd> + <kbd>X</kbd> / <kbd>Return</kbd></td>
+              <td><span class="badge">Launchers</span></td>
+              <td>Open frosted Alacritty terminal with Zsh and Oh My Posh</td>
+            </tr>
+            <tr data-category="launchers">
+              <td><kbd>Super</kbd> + <kbd>R</kbd> / <kbd>Space</kbd></td>
+              <td><span class="badge">Launchers</span></td>
+              <td>Open Rofi Wayland application launcher</td>
+            </tr>
+            <tr data-category="launchers">
+              <td><kbd>Super</kbd> + <kbd>E</kbd></td>
+              <td><span class="badge">Launchers</span></td>
+              <td>Open Thunar file manager (press <kbd>Space</kbd> for Quick Look)</td>
+            </tr>
+            <tr data-category="launchers">
+              <td><kbd>Super</kbd> + <kbd>B</kbd></td>
+              <td><span class="badge">Launchers</span></td>
+              <td>Launch Chromium with native Wayland dark defaults</td>
+            </tr>
+            <tr data-category="launchers">
+              <td><kbd>Super</kbd> + <kbd>Alt</kbd> + <kbd>C</kbd></td>
+              <td><span class="badge">Launchers</span></td>
+              <td>Open VS Code (Code - OSS)</td>
+            </tr>
+            <tr data-category="launchers">
+              <td><kbd>Super</kbd> + <kbd>V</kbd></td>
+              <td><span class="badge">Launchers</span></td>
+              <td>Open <code>cliphist</code> clipboard history picker in Rofi</td>
+            </tr>
+            <tr data-category="window">
+              <td><kbd>Super</kbd> + <kbd>Tab</kbd></td>
+              <td><span class="badge">Window Management</span></td>
+              <td>Toggle Mission Control workspace overview</td>
+            </tr>
+            <tr data-category="window">
+              <td><kbd>Super</kbd> + <kbd>Q</kbd> / <kbd>C</kbd></td>
+              <td><span class="badge">Window Management</span></td>
+              <td>Close focused window</td>
+            </tr>
+            <tr data-category="window">
+              <td><kbd>Super</kbd> + <kbd>T</kbd></td>
+              <td><span class="badge">Window Management</span></td>
+              <td>Toggle floating mode for active window</td>
+            </tr>
+            <tr data-category="window">
+              <td><kbd>Super</kbd> + <kbd>M</kbd> / <kbd>F</kbd></td>
+              <td><span class="badge">Window Management</span></td>
+              <td>Toggle monocle or true fullscreen</td>
+            </tr>
+            <tr data-category="window">
+              <td><kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd></td>
+              <td><span class="badge">Window Management</span></td>
+              <td>Switch workspace layout between <code>dwindle</code> and <code>master</code></td>
+            </tr>
+            <tr data-category="window">
+              <td><kbd>Super</kbd> + <kbd>1..0</kbd></td>
+              <td><span class="badge">Window Management</span></td>
+              <td>Switch to workspace 1–10 (<kbd>Shift</kbd> moves active window)</td>
+            </tr>
+            <tr data-category="scratchpads">
+              <td><kbd>Super</kbd> + <kbd>Grave</kbd></td>
+              <td><span class="badge">Scratchpads</span></td>
+              <td>Toggle floating Alacritty scratchpad drawer</td>
+            </tr>
+            <tr data-category="scratchpads">
+              <td><kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>B</kbd></td>
+              <td><span class="badge">Scratchpads</span></td>
+              <td>Toggle floating <code>btop</code> system monitor drawer</td>
+            </tr>
+            <tr data-category="system">
+              <td><kbd>Super</kbd> + <kbd>N</kbd></td>
+              <td><span class="badge">System</span></td>
+              <td>Toggle SwayNC frosted Control Center drawer</td>
+            </tr>
+            <tr data-category="system">
+              <td><kbd>Super</kbd> + <kbd>W</kbd> / <kbd>Shift</kbd> + <kbd>W</kbd></td>
+              <td><span class="badge">System</span></td>
+              <td>Open Waypaper or pick random cached Bing UHD wallpaper</td>
+            </tr>
+            <tr data-category="system">
+              <td><kbd>Super</kbd> + <kbd>Print</kbd> / <kbd>Print</kbd></td>
+              <td><span class="badge">System</span></td>
+              <td>Region capture with Satty annotation or full screenshot</td>
+            </tr>
+            <tr data-category="system">
+              <td><kbd>Super</kbd> + <kbd>Shift</kbd> + <kbd>L</kbd></td>
+              <td><span class="badge">System</span></td>
+              <td>Lock workstation with <code>hyprlock</code></td>
+            </tr>
+            <tr data-category="system">
+              <td><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Escape</kbd></td>
+              <td><span class="badge">System</span></td>
+              <td>Open Rofi power menu (Lock, Suspend, Reboot, Shutdown)</td>
+            </tr>
+          </tbody>
+        </table>
+        <p id="keybind-empty" class="empty-msg" hidden>No matching keybindings found.</p>
+      </div>
+    </section>
+
+    <section id="install" class="section" aria-labelledby="install-title">
+      <div class="section-head">
+        <h2 id="install-title">Quickstart Guide</h2>
+        <p>From blank UEFI drive to a themed Hyprland desktop in four steps.</p>
+      </div>
+
+      <ol class="steps-grid">
+        <li class="card step-card">
+          <span class="step-num">01</span>
+          <h3>Boot Arch Live ISO</h3>
+          <p>Boot the official Arch Linux ISO in UEFI mode and confirm internet connectivity via Ethernet or <code>iwctl</code>.</p>
+        </li>
+
+        <li class="card step-card">
+          <span class="step-num">02</span>
+          <h3>Run Bootstrap Script</h3>
+          <p>Execute <code>curl -fsSL https://raw.githubusercontent.com/Jeffrey2081/hyperland-jeff/main/install.sh | bash</code> as root.</p>
+        </li>
+
+        <li class="card step-card">
+          <span class="step-num">03</span>
+          <h3>Complete TUI Prompts</h3>
+          <p>Select target drive, confirm disk wipe, choose SSD or HDD, set hostname, timezone, keymap, credentials, and VM option.</p>
+        </li>
+
+        <li class="card step-card">
+          <span class="step-num">04</span>
+          <h3>Log Into SDDM Astronaut</h3>
+          <p>Reboot cleanly after chroot completion and enter your user password at the SDDM Astronaut greeter to start Hyprland.</p>
+        </li>
+      </ol>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <p>Arch Linux + Hyprland Workstation · Built for reproducible UEFI installs</p>
+      <div class="footer-links">
+        <a href="https://github.com/Jeffrey2081/hyperland-jeff" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+        <a href="https://opensource.org/licenses/MIT" target="_blank" rel="noopener noreferrer">MIT License</a>
+        <a href="https://raw.githubusercontent.com/Jeffrey2081/hyperland-jeff/main/install.sh" target="_blank" rel="noopener noreferrer">Raw install.sh</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="script.js" defer></script>
+</body>
+</html>
