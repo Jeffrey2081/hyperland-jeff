@@ -7,7 +7,7 @@ set -euo pipefail
 LOG_FILE="${LOG_FILE:-/var/log/arch-hyprland-install.log}"
 INSTALL_DIR="${INSTALL_DIR:-/tmp/arch-hyprland}"
 GITHUB_USER="${GITHUB_USER:-Jeffrey2081}"
-GITHUB_REPO="${GITHUB_REPO:-arch-hyprland}"
+GITHUB_REPO="${GITHUB_REPO:-hyperland-jeff}"
 REPO_URL="${REPO_URL:-https://github.com/${GITHUB_USER}/${GITHUB_REPO}.git}"
 
 # Create log directory and setup logging
@@ -119,7 +119,7 @@ else
     fi
 fi
 
-chmod +x "${INSTALL_DIR}/setup.sh" "${INSTALL_DIR}/chroot-setup.sh" "${INSTALL_DIR}/scripts/windows-vm"
+chmod +x "${INSTALL_DIR}/setup.sh" "${INSTALL_DIR}/chroot-setup.sh" "${INSTALL_DIR}/scripts/"*
 
 echo "-> Handing over execution to setup.sh..."
 exec bash "${INSTALL_DIR}/setup.sh" </dev/tty
