@@ -25,8 +25,8 @@ CONF_EOF
 sed -i "s/^#ParallelDownloads.*/ParallelDownloads = 10/" /etc/pacman.conf
 pacman -Sy --noconfirm >/dev/null
 
-echo "=== [2/6] Installing test runner utilities (shellcheck, zsh, python, hyprland) ==="
-pacman -S --needed --noconfirm shellcheck zsh python base-devel git sudo curl ca-certificates hyprland >/dev/null 2>&1
+echo "=== [2/6] Installing test runner utilities (shellcheck, zsh, python, hyprland, rofi) ==="
+pacman -S --needed --noconfirm shellcheck zsh python base-devel git sudo curl ca-certificates hyprland rofi >/dev/null 2>&1
 
 echo "=== [3/6] Validating Shell Scripts Syntax and ShellCheck ==="
 SCRIPTS=(
@@ -117,6 +117,10 @@ cleaned = re.sub(r\"//.*?$|/\*.*?\*/\", \"\", content, flags=re.MULTILINE|re.DOT
 json.loads(cleaned)
 print(\"    ✓ Validated configs/waybar/config.jsonc\")
 "
+
+echo "  -> Validating Rofi configuration syntax..."
+rofi -dump-config -config configs/rofi/config.rasi >/dev/null
+echo "    ✓ Validated configs/rofi/config.rasi"
 
 echo "  -> Validating Hyprland config syntax against installed $(hyprland --version | head -n 1)..."
 grep -q "no_hardware_cursors" configs/hypr/hardware.conf

@@ -29,8 +29,10 @@ def start_http_server():
     class QuietHandler(http.server.SimpleHTTPRequestHandler):
         def log_message(self, format, *args):
             pass
+    class ReusableTCPServer(socketserver.TCPServer):
+        allow_reuse_address = True
     handler = lambda *args, **kwargs: QuietHandler(*args, directory=REPO_ROOT, **kwargs)
-    httpd = socketserver.TCPServer(("", 8089), handler)
+    httpd = ReusableTCPServer(("", 8089), handler)
     t = threading.Thread(target=httpd.serve_forever, daemon=True)
     t.start()
     print("✓ Local HTTP payload server active on port 8089")
@@ -169,6 +171,17 @@ def main():
                     print("-> Stage 2 complete! Capturing QEMU screendump backup for desktop...")
                     time.sleep(2)
                     qemu_screendump(monitor_port, DESKTOP_PPM)
+                    time.sleep(1)
+                    print("-> Executing Stage 3: Autonomous in-OS QA & runtime audit...")
+                    os.write(master_fd, b"curl -fsSL http://10.0.2.2:8089/tests/in_os_audit.sh | bash\n")
+                    buffer = ""
+
+                elif step == 3 and ("+++QA_AUDIT_ALL_PASSED+++" in clean or "---QA_AUDIT_FAILURES_DETECTED" in clean):
+                    step = 4
+                    if "+++QA_AUDIT_ALL_PASSED+++" in clean:
+                        print("✓ Autonomous in-OS QA Audit: ALL CHECKS PASSED!")
+                    else:
+                        print("⚠ Autonomous in-OS QA Audit: FAILURES DETECTED!")
                     time.sleep(2)
                     print("-> Powering off VM...")
                     os.write(master_fd, b"poweroff\n")

@@ -3,8 +3,8 @@ set -e
 
 echo "=== GUEST SETUP STAGE 1: SDDM ASTRONAUT THEME ==="
 
-# 1. Install Qt6 multimedia & QML dependencies for SDDM and swayosd
-pacman -Sy --noconfirm qt6-multimedia qt6-declarative qt6-5compat qt6-svg qt6-virtualkeyboard qt6-multimedia-ffmpeg swayosd
+# 1. Install Qt6 multimedia & QML dependencies for SDDM, swayosd, and jq
+pacman -Sy --noconfirm qt6-multimedia qt6-declarative qt6-5compat qt6-svg qt6-virtualkeyboard qt6-multimedia-ffmpeg swayosd jq
 
 # 2. Setup user config directories
 mkdir -p /home/jeff/.config/hypr \
@@ -40,14 +40,35 @@ curl -fsSL http://10.0.2.2:8089/configs/waybar/scripts/launch.sh -o /home/jeff/.
 chmod +x /home/jeff/.config/waybar/scripts/launch.sh
 mkdir -p /home/jeff/.config/systemd/user
 curl -fsSL http://10.0.2.2:8089/configs/systemd/user/waybar.service -o /home/jeff/.config/systemd/user/waybar.service
+curl -fsSL http://10.0.2.2:8089/configs/systemd/user/bing-wallpaper.service -o /home/jeff/.config/systemd/user/bing-wallpaper.service
+curl -fsSL http://10.0.2.2:8089/configs/systemd/user/bing-wallpaper.timer -o /home/jeff/.config/systemd/user/bing-wallpaper.timer
 curl -fsSL http://10.0.2.2:8089/configs/hypr/hyprland.conf -o /home/jeff/.config/hypr/hyprland.conf
-curl -fsSL http://10.0.2.2:8089/configs/hypr/hyprland.lua -o /home/jeff/.config/hypr/hyprland.lua
+rm -f /home/jeff/.config/hypr/hyprland.lua
 curl -fsSL http://10.0.2.2:8089/configs/hypr/hyprlock.conf -o /home/jeff/.config/hypr/hyprlock.conf
 curl -fsSL http://10.0.2.2:8089/configs/hypr/hypridle.conf -o /home/jeff/.config/hypr/hypridle.conf
 curl -fsSL http://10.0.2.2:8089/configs/alacritty/alacritty.toml -o /home/jeff/.config/alacritty/alacritty.toml
 curl -fsSL http://10.0.2.2:8089/configs/oh-my-posh/theme.omp.json -o /home/jeff/.config/oh-my-posh/theme.omp.json
 curl -fsSL http://10.0.2.2:8089/configs/fastfetch/config.jsonc -o /home/jeff/.config/fastfetch/config.jsonc
 curl -fsSL http://10.0.2.2:8089/configs/.zshrc -o /home/jeff/.zshrc
+
+# User timer for bing wallpaper & system scripts
+mkdir -p /home/jeff/.config/systemd/user/timers.target.wants
+ln -sf /home/jeff/.config/systemd/user/bing-wallpaper.timer /home/jeff/.config/systemd/user/timers.target.wants/bing-wallpaper.timer
+curl -fsSL http://10.0.2.2:8089/scripts/bing-wallpaper -o /usr/local/bin/bing-wallpaper
+chmod +x /usr/local/bin/bing-wallpaper
+curl -fsSL http://10.0.2.2:8089/scripts/windows-vm -o /usr/local/bin/windows-vm
+chmod +x /usr/local/bin/windows-vm
+curl -fsSL http://10.0.2.2:8089/scripts/powermenu -o /usr/local/bin/powermenu
+chmod +x /usr/local/bin/powermenu
+
+# Ensure agy is in /usr/local/bin
+if [ -f /home/jeff/.local/bin/agy ]; then
+    ln -sf /home/jeff/.local/bin/agy /usr/local/bin/agy
+elif ! command -v agy >/dev/null 2>&1; then
+    curl -fsSL https://antigravity.google/cli/install.sh | bash
+    ln -sf /root/.local/bin/agy /usr/local/bin/agy 2>/dev/null || true
+fi
+
 chown -R jeff:jeff /home/jeff
 
 # 5. SDDM Astronaut theme

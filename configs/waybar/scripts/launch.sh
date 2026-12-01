@@ -9,6 +9,14 @@ for i in {1..40}; do
     sleep 0.2
 done
 
+if [[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+    # shellcheck disable=SC2012
+    SIG=$(ls -td "${XDG_RUNTIME_DIR:-/run/user/1000}/hypr/"* 2>/dev/null | head -n 1 | xargs -n 1 basename 2>/dev/null || true)
+    if [[ -n "$SIG" ]]; then
+        export HYPRLAND_INSTANCE_SIGNATURE="$SIG"
+    fi
+fi
+
 # 2. Wait for at least one active monitor
 for i in {1..30}; do
     if hyprctl monitors 2>/dev/null | grep -q "Monitor"; then
