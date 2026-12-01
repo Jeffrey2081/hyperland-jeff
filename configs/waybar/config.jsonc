@@ -17,7 +17,7 @@
   ],
 
   "modules-right": [
-    "wireplumber",
+    "group/audio",
     "memory",
     "cpu",
     "network",
@@ -25,6 +25,20 @@
     "custom/notification",
     "custom/power"
   ],
+
+  "group/audio": {
+    "orientation": "inherit",
+    "drawer": {
+      "transition-duration": 250,
+      "children-class": "not-audio",
+      "transition-left-to-right": false,
+      "click-to-reveal": true
+    },
+    "modules": [
+      "wireplumber",
+      "pulseaudio/slider"
+    ]
+  },
 
   "custom/arch": {
     "format": "󰣇",
@@ -105,8 +119,15 @@
     "format": "{icon} {volume}%",
     "format-muted": "󰝟 Muted",
     "format-icons": ["", "", ""],
-    "on-click": "pavucontrol",
+    "on-click-right": "pavucontrol",
+    "on-click-middle": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
     "scroll-step": 2
+  },
+
+  "pulseaudio/slider": {
+    "min": 0,
+    "max": 100,
+    "orientation": "horizontal"
   },
 
   "memory": {

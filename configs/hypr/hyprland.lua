@@ -40,14 +40,13 @@ local function dir_exists(path)
     return false
 end
 
-local activeGtkTheme = dir_exists("/usr/share/themes/Nordic/index.theme") and "Nordic"
-    or (dir_exists("/usr/share/themes/adw-gtk3-dark/index.theme") and "adw-gtk3-dark" or "Adwaita:dark")
+local activeGtkTheme = dir_exists("/usr/share/themes/Nordic/index.theme") and "Nordic" or "Adwaita:dark"
 
 hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
 hl.env("GTK_THEME", activeGtkTheme)
-hl.env("XCURSOR_THEME", "Layan-white")
+hl.env("XCURSOR_THEME", "Layan-white-cursors")
 hl.env("XCURSOR_SIZE", "24")
-hl.env("HYPRCURSOR_THEME", "Layan-white")
+hl.env("HYPRCURSOR_THEME", "Layan-white-cursors")
 hl.env("HYPRCURSOR_SIZE", "24")
 
 if type(hw.env) == "table" then
@@ -61,14 +60,14 @@ end
 -------------------
 
 hl.on("hyprland.start", function ()
-    hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP &")
-    hl.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP &")
+    hl.exec_cmd("dbus-update-activation-environment --systemd --all && systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP QT_QPA_PLATFORMTHEME GTK_THEME XCURSOR_THEME XCURSOR_SIZE HYPRCURSOR_THEME HYPRCURSOR_SIZE")
     hl.exec_cmd("gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' &")
-    hl.exec_cmd("gsettings set org.gnome.desktop.interface gtk-theme \"$([ -d /usr/share/themes/Nordic ] && echo Nordic || ([ -d /usr/share/themes/adw-gtk3-dark ] && echo adw-gtk3-dark || echo Adwaita:dark))\" &")
+    hl.exec_cmd("gsettings set org.gnome.desktop.interface gtk-theme \"$([ -d /usr/share/themes/Nordic ] && echo Nordic || echo adw-gtk3-dark)\" &")
     hl.exec_cmd("gsettings set org.gnome.desktop.interface icon-theme 'Papirus-Dark' &")
-    hl.exec_cmd("gsettings set org.gnome.desktop.interface cursor-theme 'Layan-white' &")
+    hl.exec_cmd("gsettings set org.gnome.desktop.interface cursor-theme 'Layan-white-cursors' &")
+    hl.exec_cmd("dconf write /org/gnome/desktop/interface/color-scheme \"'prefer-dark'\" &")
     hl.exec_cmd("/usr/lib/hyprpolkitagent &")
-    hl.exec_cmd("hyprctl setcursor Layan-white 24 &")
+    hl.exec_cmd("hyprctl setcursor Layan-white-cursors 24 &")
     hl.exec_cmd("swayosd-server &")
     hl.exec_cmd("swaybg -i \"$HOME/Pictures/Wallpapers/bing/default.png\" -m fill &")
     hl.exec_cmd("/usr/local/bin/bing-wallpaper &")

@@ -261,6 +261,8 @@ pacman -S --needed --noconfirm \
     flatpak \
     papirus-icon-theme \
     adw-gtk-theme \
+    gnome-themes-extra \
+    gsettings-desktop-schemas \
     qt5ct \
     qt6ct \
     noto-fonts \
@@ -411,7 +413,7 @@ if ! grep -q '^\[chaotic-aur\]' /etc/pacman.conf; then
         && pacman -U --noconfirm 'https://cdn-mirror.chaotic.cx/chaotic-aur/chaotic-mirrorlist.pkg.tar.zst' >/dev/null 2>&1; then
         printf '\n[chaotic-aur]\nInclude = /etc/pacman.d/chaotic-mirrorlist\n' >> /etc/pacman.conf
         pacman -Sy --noconfirm >/dev/null 2>&1 || true
-        pacman -S --needed --noconfirm nordic-theme waypaper oh-my-posh-bin layan-cursor-theme-git btrfs-assistant 2>/dev/null || true
+        pacman -S --needed --noconfirm nordic-theme waypaper oh-my-posh-bin btrfs-assistant 2>/dev/null || true
     else
         echo "Warning: Chaotic-AUR unavailable, falling back to AUR source builds via yay."
     fi
@@ -430,8 +432,21 @@ su - "$SYS_USER" -c "
 " || true
 
 # Install remaining AUR aesthetic packages via yay (fast no-op if already cached from Chaotic-AUR)
-echo "-> Installing AUR packages (btrfs-assistant, oh-my-posh-bin, waypaper, nordic-theme, layan-cursor-theme-git)..."
-su - "$SYS_USER" -c "yay -S --needed --noconfirm btrfs-assistant oh-my-posh-bin waypaper nordic-theme layan-cursor-theme-git" || true
+echo "-> Installing AUR packages (btrfs-assistant, oh-my-posh-bin, waypaper, nordic-theme)..."
+su - "$SYS_USER" -c "yay -S --needed --noconfirm btrfs-assistant oh-my-posh-bin waypaper nordic-theme" || true
+
+# Install Layan-white-cursors (no-border white cursor) directly from upstream
+echo "-> Installing Layan-white-cursors theme..."
+CURSOR_TMP_DIR=$(mktemp -d)
+if git clone --depth=1 https://github.com/vinceliuice/Layan-cursors.git "$CURSOR_TMP_DIR" 2>/dev/null; then
+    mkdir -p /usr/share/icons/Layan-white-cursors /usr/share/icons/default
+    cp -r "$CURSOR_TMP_DIR/dist-white/." /usr/share/icons/Layan-white-cursors/
+    cat << 'EOF' > /usr/share/icons/default/index.theme
+[Icon Theme]
+Inherits=Layan-white-cursors
+EOF
+fi
+rm -rf "$CURSOR_TMP_DIR"
 
 rm -f /etc/sudoers.d/99-temp-aur-build
 
@@ -489,20 +504,25 @@ USER_HOME="/home/${SYS_USER}"
 mkdir -p "${USER_HOME}/.config"
 mkdir -p "/etc/skel/.config"
 
-# Copy configs
+# Copy configs (includes xdg-desktop-portal, chromium-flags.conf, Code - OSS, gtk, qt5ct, qt6ct)
 cp -r "${STAGE_DIR}/configs/"* "${USER_HOME}/.config/"
 cp "${STAGE_DIR}/configs/.zshrc" "${USER_HOME}/.zshrc"
+cp "${STAGE_DIR}/configs/.gtkrc-2.0" "${USER_HOME}/.gtkrc-2.0"
 
 # Also populate /etc/skel
 cp -r "${STAGE_DIR}/configs/"* /etc/skel/.config/
 cp "${STAGE_DIR}/configs/.zshrc" /etc/skel/.zshrc
+cp "${STAGE_DIR}/configs/.gtkrc-2.0" /etc/skel/.gtkrc-2.0
 
-# Expand qt5ct/qt6ct color scheme paths and resolve available dark GTK theme
+# Install system-wide Nordic palettes for Qt5/Qt6 (zero hardcoded user paths)
+install -Dm644 "${STAGE_DIR}/configs/qt5ct/colors/nordic.conf" /usr/share/qt5ct/colors/nordic.conf
+install -Dm644 "${STAGE_DIR}/configs/qt6ct/colors/nordic.conf" /usr/share/qt6ct/colors/nordic.conf
+
+# Resolve available dark GTK theme across GTK2/3/4
 GTK_ACTIVE_THEME="adw-gtk3-dark"
 [[ -d "/usr/share/themes/Nordic" ]] && GTK_ACTIVE_THEME="Nordic"
 sed -i "s|^gtk-theme-name=.*|gtk-theme-name=${GTK_ACTIVE_THEME}|" "${USER_HOME}/.config/gtk-3.0/settings.ini" "${USER_HOME}/.config/gtk-4.0/settings.ini" /etc/skel/.config/gtk-3.0/settings.ini /etc/skel/.config/gtk-4.0/settings.ini 2>/dev/null || true
-sed -i "s|^color_scheme_path=.*|color_scheme_path=${USER_HOME}/.config/qt5ct/colors/onedark.conf|" "${USER_HOME}/.config/qt5ct/qt5ct.conf" 2>/dev/null || true
-sed -i "s|^color_scheme_path=.*|color_scheme_path=${USER_HOME}/.config/qt6ct/colors/onedark.conf|" "${USER_HOME}/.config/qt6ct/qt6ct.conf" 2>/dev/null || true
+sed -i "s|^gtk-theme-name=.*|gtk-theme-name=\"${GTK_ACTIVE_THEME}\"|" "${USER_HOME}/.gtkrc-2.0" /etc/skel/.gtkrc-2.0 2>/dev/null || true
 
 # User face avatar
 if [ -f "${STAGE_DIR}/assets/face.png" ]; then
