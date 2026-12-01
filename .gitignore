@@ -7,3 +7,5 @@
 *.ppm
 arch-hyprland-qemu/
 tmp/
+__pycache__/
+*.pyc
