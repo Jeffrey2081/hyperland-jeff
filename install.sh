@@ -4,8 +4,8 @@
 
 set -euo pipefail
 
-LOG_FILE="/var/log/arch-hyprland-install.log"
-INSTALL_DIR="/tmp/arch-hyprland"
+LOG_FILE="${LOG_FILE:-/var/log/arch-hyprland-install.log}"
+INSTALL_DIR="${INSTALL_DIR:-/tmp/arch-hyprland}"
 GITHUB_USER="${GITHUB_USER:-Jeffrey2081}"
 GITHUB_REPO="${GITHUB_REPO:-arch-hyprland}"
 REPO_URL="${REPO_URL:-https://github.com/${GITHUB_USER}/${GITHUB_REPO}.git}"

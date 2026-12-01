@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VM_DIR="/var/tmp/arch-qemu"
+VM_DIR="${ARCH_QEMU_DIR:-/var/tmp/arch-qemu}"
 DISK_IMAGE="${VM_DIR}/arch-test.qcow2"
 OVMF_CODE="/usr/share/edk2/x64/OVMF_CODE.4m.fd"
 OVMF_VARS="${VM_DIR}/arch-OVMF_VARS.fd"

@@ -20,12 +20,8 @@ MAX_CACHED_WALLPAPERS=30
 mkdir -p "$WALLPAPER_DIR" "$(dirname "$HYPR_CURRENT")"
 
 # Ensure default offline wallpaper exists if available in system
-if [[ ! -f "$DEFAULT_WALLPAPER" ]]; then
-    if [[ -f "${HOME}/.config/hypr/wallpaper.png" ]]; then
-        cp "${HOME}/.config/hypr/wallpaper.png" "$DEFAULT_WALLPAPER"
-    elif [[ -f "/usr/share/backgrounds/arch-hyprland/wallpaper.png" ]]; then
-        cp "/usr/share/backgrounds/arch-hyprland/wallpaper.png" "$DEFAULT_WALLPAPER"
-    fi
+if [[ ! -f "$DEFAULT_WALLPAPER" && -f "/usr/share/backgrounds/arch-hyprland/wallpaper.png" ]]; then
+    cp "/usr/share/backgrounds/arch-hyprland/wallpaper.png" "$DEFAULT_WALLPAPER"
 fi
 
 apply_wallpaper() {
@@ -189,7 +185,7 @@ else
         apply_wallpaper "$NEWEST_WALLPAPER"
     elif [[ -f "$DEFAULT_WALLPAPER" ]]; then
         apply_wallpaper "$DEFAULT_WALLPAPER"
-    elif [[ -f "${HOME}/.config/hypr/wallpaper.png" ]]; then
-        apply_wallpaper "${HOME}/.config/hypr/wallpaper.png"
+    elif [[ -f "/usr/share/backgrounds/arch-hyprland/wallpaper.png" ]]; then
+        apply_wallpaper "/usr/share/backgrounds/arch-hyprland/wallpaper.png"
     fi
 fi

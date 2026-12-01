@@ -25,12 +25,14 @@ echo "======================================================================"
 echo "    Human-Like UI Interaction E2E Suite (ydotool + wtype + grim)      "
 echo "======================================================================"
 
-USER_NAME="jeff"
-export XDG_RUNTIME_DIR="/run/user/1000"
-export DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/1000/bus"
+USER_NAME="${VM_USER:-jeff}"
+USER_HOME="/home/${USER_NAME}"
+USER_UID=$(id -u "$USER_NAME")
+export XDG_RUNTIME_DIR="/run/user/${USER_UID}"
+export DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${USER_UID}/bus"
 export WAYLAND_DISPLAY
-WAYLAND_DISPLAY=$(ls /run/user/1000/wayland-* 2>/dev/null | grep -o 'wayland-[0-9]' | head -n 1 || echo "wayland-1")
-HYPR_SIG=$(find /run/user/1000/hypr -maxdepth 2 -name ".socket.sock" 2>/dev/null | head -n 1 | xargs -r dirname | xargs -r basename 2>/dev/null || true)
+WAYLAND_DISPLAY=$(ls "/run/user/${USER_UID}/wayland-"* 2>/dev/null | grep -o 'wayland-[0-9]' | head -n 1 || echo "wayland-1")
+HYPR_SIG=$(find "/run/user/${USER_UID}/hypr" -maxdepth 2 -name ".socket.sock" 2>/dev/null | head -n 1 | xargs -r dirname | xargs -r basename 2>/dev/null || true)
 export HYPRLAND_INSTANCE_SIGNATURE="$HYPR_SIG"
 export YDOTOOL_SOCKET="/tmp/.ydotool_socket"
 
@@ -67,9 +69,9 @@ wtype_user() {
 if [ ! -S "$YDOTOOL_SOCKET" ]; then
     log_info "Starting ydotoold at $YDOTOOL_SOCKET..."
     if [ "$(id -u)" -eq 0 ]; then
-        ydotoold --socket-path="$YDOTOOL_SOCKET" --socket-own=1000:1000 >/tmp/ydotoold.log 2>&1 &
+        ydotoold --socket-path="$YDOTOOL_SOCKET" --socket-own=${USER_UID}:${USER_UID} >/tmp/ydotoold.log 2>&1 &
     else
-        sudo ydotoold --socket-path="$YDOTOOL_SOCKET" --socket-own=1000:1000 >/tmp/ydotoold.log 2>&1 &
+        sudo ydotoold --socket-path="$YDOTOOL_SOCKET" --socket-own=${USER_UID}:${USER_UID} >/tmp/ydotoold.log 2>&1 &
     fi
     sleep 1
 fi
@@ -166,10 +168,10 @@ else
 fi
 
 # 6. Super + Shift + W -> bing-wallpaper --random cycles wallpaper
-BEFORE_WP=$(readlink -f /home/jeff/.config/hypr/current-wallpaper.jpg 2>/dev/null || true)
+BEFORE_WP=$(readlink -f "${USER_HOME}/.config/hypr/current-wallpaper.jpg" 2>/dev/null || true)
 ykey 125:1 42:1 17:1 17:0 42:0 125:0
 sleep 2
-AFTER_WP=$(readlink -f /home/jeff/.config/hypr/current-wallpaper.jpg 2>/dev/null || true)
+AFTER_WP=$(readlink -f "${USER_HOME}/.config/hypr/current-wallpaper.jpg" 2>/dev/null || true)
 if [ -n "$AFTER_WP" ] && [ -s "$AFTER_WP" ]; then
     log_pass "Super+Shift+W triggered bing-wallpaper --random (target=$AFTER_WP, prev=$BEFORE_WP)"
 else

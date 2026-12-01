@@ -257,12 +257,13 @@ compression-algorithm = zstd
 EOF
 
 # 17. Prepare Chroot Setup Payload
-echo "-> Copying installation codebase and configurations into target /root/arch-hyprland..."
-mkdir -p /mnt/root/arch-hyprland
-cp -a "${SCRIPT_DIR}/." /mnt/root/arch-hyprland/
+CHROOT_STAGE_DIR="${CHROOT_STAGE_DIR:-/root/arch-hyprland}"
+echo "-> Copying installation codebase and configurations into target ${CHROOT_STAGE_DIR}..."
+mkdir -p "/mnt${CHROOT_STAGE_DIR}"
+cp -a "${SCRIPT_DIR}/." "/mnt${CHROOT_STAGE_DIR}/"
 
 # Save installation configuration parameters
-cat << EOF > /mnt/root/arch-hyprland/install.conf
+cat << EOF > "/mnt${CHROOT_STAGE_DIR}/install.conf"
 TARGET_DISK="$TARGET_DISK"
 EFI_PART="$EFI_PART"
 ROOT_PART="$ROOT_PART"
@@ -275,13 +276,14 @@ SYS_USER="$SYS_USER"
 SYS_USER_PASS="$SYS_USER_PASS"
 SYS_ROOT_PASS="$SYS_ROOT_PASS"
 INSTALL_WINDOWS_VM="$INSTALL_WINDOWS_VM"
+CHROOT_STAGE_DIR="$CHROOT_STAGE_DIR"
 EOF
 
-chmod 600 /mnt/root/arch-hyprland/install.conf
+chmod 600 "/mnt${CHROOT_STAGE_DIR}/install.conf"
 
 # 18. Execute Post-Install Configuration in Chroot
 echo "-> Entering arch-chroot to complete system configuration..."
-arch-chroot /mnt /bin/bash /root/arch-hyprland/chroot-setup.sh
+arch-chroot /mnt /bin/bash "${CHROOT_STAGE_DIR}/chroot-setup.sh"
 
 # 19. Copy Install Log to Target System
 echo "-> Preserving installation log in /mnt/var/log/arch-hyprland-install.log..."

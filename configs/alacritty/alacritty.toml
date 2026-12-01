@@ -1,5 +1,9 @@
 # Nordic / OneDark Frosted Alacritty Configuration
 
+[terminal.shell]
+program = "/bin/zsh"
+args = ["-l", "-c", "cd \"$HOME\" && exec /bin/zsh -l"]
+
 [window]
 padding = { x = 14, y = 14 }
 dynamic_padding = true
@@ -11,15 +15,15 @@ decorations = "none"
 size = 11.5
 
 [font.normal]
-family = "FiraCode Nerd Font"
+family = "FiraCode Nerd Font Mono"
 style = "Regular"
 
 [font.bold]
-family = "FiraCode Nerd Font"
+family = "FiraCode Nerd Font Mono"
 style = "Bold"
 
 [font.italic]
-family = "FiraCode Nerd Font"
+family = "FiraCode Nerd Font Mono"
 style = "Italic"
 
 [colors.primary]
@@ -48,8 +52,8 @@ yellow  = "#e5c07b"
 blue    = "#61afef"
 magenta = "#c678dd"
 cyan    = "#56b6c2"
-white   = "#ffffff"
+white   = "#eceff4"
 
 [colors.selection]
-text = "#abb2bf"
+text = "#eceff4"
 background = "#2e3440"

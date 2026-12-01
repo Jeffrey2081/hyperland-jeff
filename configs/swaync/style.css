@@ -9,7 +9,7 @@
 @define-color urgent #e06c75;
 
 * {
-  font-family: "JetBrainsMono Nerd Font", "FiraCode Nerd Font", sans-serif;
+  font-family: "JetBrainsMono Nerd Font Mono", "FiraCode Nerd Font Mono", "Noto Sans", sans-serif;
   color: @text-color;
 }
 

@@ -12,7 +12,7 @@ if [[ "${1:-}" == "--auto" || "${AUTO_TEST:-0}" == "1" ]]; then
     exec python3 "${SCRIPT_DIR}/qemu_automation.py"
 fi
 
-VM_DIR="/var/tmp/arch-qemu"
+VM_DIR="${ARCH_QEMU_DIR:-/var/tmp/arch-qemu}"
 DISK_IMAGE="${VM_DIR}/arch-test.qcow2"
 DISK_SIZE="25G"
 RAM_SIZE="4096"

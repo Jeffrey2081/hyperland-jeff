@@ -11,8 +11,8 @@ import threading
 import time
 from PIL import Image
 
-REPO_ROOT = "/home/jeff/arch-hyprland"
-WORK_DIR = "/var/tmp/arch-qemu"
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WORK_DIR = os.environ.get("ARCH_QEMU_DIR", "/var/tmp/arch-qemu")
 DISK_PATH = os.path.join(WORK_DIR, "arch-test.qcow2")
 OVMF_CODE = "/usr/share/edk2/x64/OVMF_CODE.4m.fd"
 OVMF_VARS = os.path.join(WORK_DIR, "arch-OVMF_VARS.fd")

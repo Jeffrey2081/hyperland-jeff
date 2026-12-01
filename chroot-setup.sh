@@ -16,13 +16,15 @@ error_trap() {
 }
 trap 'error_trap $LINENO' ERR
 
-CONF_FILE="/root/arch-hyprland/install.conf"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CONF_FILE="${SCRIPT_DIR}/install.conf"
 if [[ ! -f "$CONF_FILE" ]]; then
     echo -e "\e[1;31m[ERROR] Configuration file $CONF_FILE not found.\e[0m" >&2
     exit 1
 fi
 # shellcheck disable=SC1090
 source "$CONF_FILE"
+STAGE_DIR="${CHROOT_STAGE_DIR:-$SCRIPT_DIR}"
 
 echo "======================================================================"
 echo "    Configuring System within arch-chroot                            "
@@ -82,10 +84,10 @@ else
     usermod -aG wheel,libvirt,kvm,docker,video,input -s /bin/zsh "$SYS_USER"
 fi
 
-# Enable sudo for wheel group cleanly
+# Enable sudo for wheel group with password prompt
 echo "-> Granting sudo permissions to %wheel group..."
 mkdir -p /etc/sudoers.d
-echo "%wheel ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/10-wheel
+echo "%wheel ALL=(ALL:ALL) ALL" > /etc/sudoers.d/10-wheel
 chmod 440 /etc/sudoers.d/10-wheel
 visudo -cf /etc/sudoers.d/10-wheel
 
@@ -203,7 +205,6 @@ pacman -S --needed --noconfirm \
     uwsm \
     waybar \
     rofi \
-    hyprpaper \
     hyprlock \
     hypridle \
     hyprpolkitagent \
@@ -269,6 +270,7 @@ pacman -S --needed --noconfirm \
     ttf-liberation \
     otf-font-awesome \
     ttf-firacode-nerd \
+    fontconfig \
     qt6-svg \
     qt6-virtualkeyboard \
     qt6-multimedia \
@@ -415,17 +417,23 @@ if ! grep -q '^\[chaotic-aur\]' /etc/pacman.conf; then
     fi
 fi
 
+echo "-> Granting temporary NOPASSWD sudo for AUR builds..."
+echo "${SYS_USER} ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/99-temp-aur-build
+chmod 440 /etc/sudoers.d/99-temp-aur-build
+
 echo "-> Compiling and installing yay-bin as user '$SYS_USER'..."
 su - "$SYS_USER" -c "
     git clone https://aur.archlinux.org/yay-bin.git /tmp/yay-bin
     cd /tmp/yay-bin
     makepkg -si --noconfirm
     rm -rf /tmp/yay-bin
-"
+" || true
 
 # Install remaining AUR aesthetic packages via yay (fast no-op if already cached from Chaotic-AUR)
 echo "-> Installing AUR packages (btrfs-assistant, oh-my-posh-bin, waypaper, nordic-theme, layan-cursor-theme-git)..."
 su - "$SYS_USER" -c "yay -S --needed --noconfirm btrfs-assistant oh-my-posh-bin waypaper nordic-theme layan-cursor-theme-git" || true
+
+rm -f /etc/sudoers.d/99-temp-aur-build
 
 if ! command -v oh-my-posh >/dev/null 2>&1; then
     echo "-> Installing Oh My Posh via official binary..."
@@ -440,11 +448,11 @@ su - "$SYS_USER" -c "
 
 # 14. Deploy Helper Scripts and Desktop entries
 echo "-> Installing helper scripts and desktop entries..."
-install -m 755 /root/arch-hyprland/scripts/windows-vm /usr/local/bin/windows-vm
-install -m 755 /root/arch-hyprland/scripts/bing-wallpaper /usr/local/bin/bing-wallpaper
-install -m 755 /root/arch-hyprland/scripts/powermenu /usr/local/bin/powermenu
-install -m 644 /root/arch-hyprland/assets/windows-vm.desktop /usr/share/applications/windows-vm.desktop
-install -m 644 /root/arch-hyprland/assets/windows-vm-install.desktop /usr/share/applications/windows-vm-install.desktop
+install -m 755 "${STAGE_DIR}/scripts/windows-vm" /usr/local/bin/windows-vm
+install -m 755 "${STAGE_DIR}/scripts/bing-wallpaper" /usr/local/bin/bing-wallpaper
+install -m 755 "${STAGE_DIR}/scripts/powermenu" /usr/local/bin/powermenu
+install -m 644 "${STAGE_DIR}/assets/windows-vm.desktop" /usr/share/applications/windows-vm.desktop
+install -m 644 "${STAGE_DIR}/assets/windows-vm-install.desktop" /usr/share/applications/windows-vm-install.desktop
 
 # 15. Configure SDDM Astronaut Theme and User Avatar
 echo "-> Installing and configuring Keyitdev/sddm-astronaut-theme..."
@@ -456,7 +464,7 @@ fi
 if [ -d "/usr/share/sddm/themes/sddm-astronaut-theme/Fonts" ]; then
     mkdir -p /usr/share/fonts/sddm-astronaut
     cp -r /usr/share/sddm/themes/sddm-astronaut-theme/Fonts/* /usr/share/fonts/sddm-astronaut/
-    fc-cache -f 2>/dev/null || true
+    fc-cache -fv >/dev/null 2>&1 || true
 fi
 
 mkdir -p /etc/sddm.conf.d
@@ -470,37 +478,44 @@ EOF
 
 # Install Nordic Arch user avatar for SDDM
 mkdir -p /usr/share/sddm/faces
-if [ -f "/root/arch-hyprland/assets/face.png" ]; then
-    cp /root/arch-hyprland/assets/face.png "/usr/share/sddm/faces/${SYS_USER}.face.icon"
+if [ -f "${STAGE_DIR}/assets/face.png" ]; then
+    cp "${STAGE_DIR}/assets/face.png" "/usr/share/sddm/faces/${SYS_USER}.face.icon"
     chmod 644 "/usr/share/sddm/faces/${SYS_USER}.face.icon"
 fi
 
 # 16. Deploy Dotfiles to Target User & Skeleton
 echo "-> Deploying Nordic / OneDark dotfiles..."
-USER_HOME="/home/$SYS_USER"
+USER_HOME="/home/${SYS_USER}"
 mkdir -p "${USER_HOME}/.config"
 mkdir -p "/etc/skel/.config"
 
 # Copy configs
-cp -r /root/arch-hyprland/configs/* "${USER_HOME}/.config/"
-cp /root/arch-hyprland/configs/.zshrc "${USER_HOME}/.zshrc"
+cp -r "${STAGE_DIR}/configs/"* "${USER_HOME}/.config/"
+cp "${STAGE_DIR}/configs/.zshrc" "${USER_HOME}/.zshrc"
 
 # Also populate /etc/skel
-cp -r /root/arch-hyprland/configs/* /etc/skel/.config/
-cp /root/arch-hyprland/configs/.zshrc /etc/skel/.zshrc
+cp -r "${STAGE_DIR}/configs/"* /etc/skel/.config/
+cp "${STAGE_DIR}/configs/.zshrc" /etc/skel/.zshrc
+
+# Expand qt5ct/qt6ct color scheme paths and resolve available dark GTK theme
+GTK_ACTIVE_THEME="adw-gtk3-dark"
+[[ -d "/usr/share/themes/Nordic" ]] && GTK_ACTIVE_THEME="Nordic"
+sed -i "s|^gtk-theme-name=.*|gtk-theme-name=${GTK_ACTIVE_THEME}|" "${USER_HOME}/.config/gtk-3.0/settings.ini" "${USER_HOME}/.config/gtk-4.0/settings.ini" /etc/skel/.config/gtk-3.0/settings.ini /etc/skel/.config/gtk-4.0/settings.ini 2>/dev/null || true
+sed -i "s|^color_scheme_path=.*|color_scheme_path=${USER_HOME}/.config/qt5ct/colors/onedark.conf|" "${USER_HOME}/.config/qt5ct/qt5ct.conf" 2>/dev/null || true
+sed -i "s|^color_scheme_path=.*|color_scheme_path=${USER_HOME}/.config/qt6ct/colors/onedark.conf|" "${USER_HOME}/.config/qt6ct/qt6ct.conf" 2>/dev/null || true
 
 # User face avatar
-if [ -f "/root/arch-hyprland/assets/face.png" ]; then
-    cp /root/arch-hyprland/assets/face.png "${USER_HOME}/.face.icon"
-    cp /root/arch-hyprland/assets/face.png "/etc/skel/.face.icon"
+if [ -f "${STAGE_DIR}/assets/face.png" ]; then
+    cp "${STAGE_DIR}/assets/face.png" "${USER_HOME}/.face.icon"
+    cp "${STAGE_DIR}/assets/face.png" "/etc/skel/.face.icon"
 fi
 
-# Deploy Bing wallpaper directory and offline default
-mkdir -p "${USER_HOME}/Pictures/Wallpapers/bing"
-mkdir -p "/etc/skel/Pictures/Wallpapers/bing"
-if [ -f "/root/arch-hyprland/assets/wallpaper.png" ]; then
-    cp /root/arch-hyprland/assets/wallpaper.png "${USER_HOME}/Pictures/Wallpapers/bing/default.png"
-    cp /root/arch-hyprland/assets/wallpaper.png "/etc/skel/Pictures/Wallpapers/bing/default.png"
+# Deploy single canonical wallpaper and Bing wallpaper offline default
+mkdir -p /usr/share/backgrounds/arch-hyprland "${USER_HOME}/Pictures/Wallpapers/bing" /etc/skel/Pictures/Wallpapers/bing
+if [ -f "${STAGE_DIR}/assets/wallpaper.png" ]; then
+    cp "${STAGE_DIR}/assets/wallpaper.png" /usr/share/backgrounds/arch-hyprland/wallpaper.png
+    cp "${STAGE_DIR}/assets/wallpaper.png" "${USER_HOME}/Pictures/Wallpapers/bing/default.png"
+    cp "${STAGE_DIR}/assets/wallpaper.png" "/etc/skel/Pictures/Wallpapers/bing/default.png"
 fi
 ln -sf "${USER_HOME}/Pictures/Wallpapers/bing/default.png" "${USER_HOME}/.config/hypr/current-wallpaper.jpg" 2>/dev/null || true
 ln -sf "/etc/skel/Pictures/Wallpapers/bing/default.png" "/etc/skel/.config/hypr/current-wallpaper.jpg" 2>/dev/null || true
@@ -508,39 +523,47 @@ ln -sf "/etc/skel/Pictures/Wallpapers/bing/default.png" "/etc/skel/.config/hypr/
 # User systemd service & timer for bing-wallpaper
 mkdir -p "${USER_HOME}/.config/systemd/user/timers.target.wants"
 mkdir -p "/etc/skel/.config/systemd/user/timers.target.wants"
-cp /root/arch-hyprland/configs/systemd/user/bing-wallpaper.* "${USER_HOME}/.config/systemd/user/"
-cp /root/arch-hyprland/configs/systemd/user/bing-wallpaper.* "/etc/skel/.config/systemd/user/"
+cp "${STAGE_DIR}/configs/systemd/user/bing-wallpaper."* "${USER_HOME}/.config/systemd/user/"
+cp "${STAGE_DIR}/configs/systemd/user/bing-wallpaper."* "/etc/skel/.config/systemd/user/"
 ln -sf "${USER_HOME}/.config/systemd/user/bing-wallpaper.timer" "${USER_HOME}/.config/systemd/user/timers.target.wants/bing-wallpaper.timer" 2>/dev/null || true
 ln -sf "/etc/skel/.config/systemd/user/bing-wallpaper.timer" "/etc/skel/.config/systemd/user/timers.target.wants/bing-wallpaper.timer" 2>/dev/null || true
-
-# Ensure wallpaper path consistency (both .png and .jpg symlinked)
-ln -sf "${USER_HOME}/.config/hypr/wallpaper.png" "${USER_HOME}/.config/hypr/wallpaper.jpg" 2>/dev/null || true
-ln -sf "/etc/skel/.config/hypr/wallpaper.png" "/etc/skel/.config/hypr/wallpaper.jpg" 2>/dev/null || true
 
 # Ensure all config scripts are executable
 find "${USER_HOME}/.config" "/etc/skel/.config" -type f -name "*.sh" -exec chmod 755 {} + 2>/dev/null || true
 
-# Hardware cursor overrides for Hyprland
-if [[ "$GPU_DRIVER" == "nvidia-open-dkms" || "$IS_VM" == "true" ]]; then
-    echo "-> Enabling native no_hardware_cursors in Hyprland hardware configuration..."
-    cat << 'EOF' > "${USER_HOME}/.config/hypr/hardware.conf"
-# Hardware-specific overrides
-cursor {
-    no_hardware_cursors = true
-}
+# Rebuild fontconfig cache cleanly
+fc-cache -fv >/dev/null 2>&1 || true
 
-env = LIBVA_DRIVER_NAME,nvidia
-env = __GLX_VENDOR_LIBRARY_NAME,nvidia
-env = NVD_BACKEND,direct
+# Hardware cursor and GPU overrides for Hyprland (Lua)
+if [[ "$GPU_DRIVER" == "nvidia-open-dkms" ]]; then
+    echo "-> Writing NVIDIA overrides to hardware.lua..."
+    cat << 'EOF' > "${USER_HOME}/.config/hypr/hardware.lua"
+return {
+    no_hardware_cursors = true,
+    env = {
+        LIBVA_DRIVER_NAME = "nvidia",
+        __GLX_VENDOR_LIBRARY_NAME = "nvidia",
+        NVD_BACKEND = "direct",
+    },
+}
 EOF
-    cp "${USER_HOME}/.config/hypr/hardware.conf" /etc/skel/.config/hypr/hardware.conf
+    cp "${USER_HOME}/.config/hypr/hardware.lua" /etc/skel/.config/hypr/hardware.lua
+elif [[ "$IS_VM" == "true" ]]; then
+    echo "-> Enabling no_hardware_cursors in hardware.lua for virtual machine..."
+    cat << 'EOF' > "${USER_HOME}/.config/hypr/hardware.lua"
+return {
+    no_hardware_cursors = true,
+    env = {},
+}
+EOF
+    cp "${USER_HOME}/.config/hypr/hardware.lua" /etc/skel/.config/hypr/hardware.lua
 fi
 
 # 16. Generate Dynamic GEMINI.md Blueprint & Install arch-troubleshooter Skill
 echo "-> Generating ~/.gemini/GEMINI.md blueprint and self-healing skill..."
 mkdir -p "${USER_HOME}/.gemini/config/skills/arch-troubleshooter"
 
-if [[ -f "/root/arch-hyprland/.gemini/GEMINI.md.template" ]]; then
+if [[ -f "${STAGE_DIR}/.gemini/GEMINI.md.template" ]]; then
     KERNEL_VER=$(uname -r)
     sed \
         -e "s/{{ARCH}}/x86_64/g" \
@@ -552,11 +575,11 @@ if [[ -f "/root/arch-hyprland/.gemini/GEMINI.md.template" ]]; then
         -e "s/{{DISK_TYPE}}/$STORAGE_TYPE/g" \
         -e "s|{{TARGET_DISK}}|$TARGET_DISK|g" \
         -e "s|{{MOUNT_OPTS}}|$MOUNT_OPTS|g" \
-        /root/arch-hyprland/.gemini/GEMINI.md.template > "${USER_HOME}/.gemini/GEMINI.md"
+        "${STAGE_DIR}/.gemini/GEMINI.md.template" > "${USER_HOME}/.gemini/GEMINI.md"
 fi
 
-if [[ -f "/root/arch-hyprland/.gemini/config/skills/arch-troubleshooter/SKILL.md" ]]; then
-    cp /root/arch-hyprland/.gemini/config/skills/arch-troubleshooter/SKILL.md \
+if [[ -f "${STAGE_DIR}/.gemini/config/skills/arch-troubleshooter/SKILL.md" ]]; then
+    cp "${STAGE_DIR}/.gemini/config/skills/arch-troubleshooter/SKILL.md" \
        "${USER_HOME}/.gemini/config/skills/arch-troubleshooter/SKILL.md"
 fi
 
@@ -577,6 +600,7 @@ systemctl enable paccache.timer
 systemctl enable reflector.timer
 systemctl enable grub-btrfsd
 systemctl enable power-profiles-daemon
+systemctl disable sshd.service 2>/dev/null || true
 
 if [[ "$STORAGE_TYPE" == "SSD" ]]; then
     systemctl enable fstrim.timer

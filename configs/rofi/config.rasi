@@ -4,7 +4,7 @@
 
 configuration {
     modi: "drun,run,window";
-    font: "JetBrainsMono Nerd Font 11.5";
+    font: "JetBrainsMono Nerd Font Mono 11.5";
     show-icons: true;
     icon-theme: "Papirus-Dark";
     display-drun: "󰍉";
@@ -64,7 +64,7 @@ prompt {
     background-color: #00000000;
     text-color: @accent;
     padding: 2px 4px;
-    font: "JetBrainsMono Nerd Font Bold 13";
+    font: "JetBrainsMono Nerd Font Mono Bold 13";
     vertical-align: 0.5;
 }
 

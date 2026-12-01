@@ -9,7 +9,7 @@ A production-grade, automated Arch Linux installer and desktop environment confi
 Boot any machine into the official [Arch Linux Live ISO](https://archlinux.org/download/) in **UEFI mode**, ensure network connectivity, and execute:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/jeff/arch-hyprland/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Jeffrey2081/arch-hyprland/main/install.sh | bash
 ```
 
 > **Custom Repository Target:**
@@ -30,7 +30,7 @@ The desktop translates classic tiling workflows (BSPWM, Polybar, SXHKD, Picom) i
 | **polybar** | **Waybar** | Status bar with workspaces, media controls, VM monitor, and tray |
 | **rofi (X11)** | **Rofi 2.x** (Native Wayland) | Application launcher, window switcher, and clipboard picker |
 | **picom** | **Hyprland Compositor** | Native hardware blur, rounded corners, and drop shadows |
-| **feh** | **Hyprpaper** | Native Wayland wallpaper rendering (`assets/wallpaper.png`) |
+| **feh** | **swaybg + awww + bing-wallpaper** | Native Wayland wallpaper rendering (`assets/wallpaper.png`) with Bing UHD sync |
 | **scrot / maim** | **grim + slurp + satty** | Interactive region capture with instant on-screen annotation |
 | **xclip** | **wl-clipboard + cliphist** | Persistent clipboard history accessible via Super+V |
 | **dunst** | **SwayNC** | Frosted Control Center drawer (`Super + N`) with Wi-Fi, Bluetooth, DND, and sliders |
@@ -222,8 +222,8 @@ The workstation includes a themed login screen and desktop aesthetic:
 
 End-to-end VM and container test artifacts are stored in `tests/`:
 
-- **SDDM Astronaut Login Screen**: [`tests/sddm-astronaut-preview.png`](file:///home/jeff/arch-hyprland/tests/sddm-astronaut-preview.png) (1920x1080, 20,989 unique colors, Astronaut theme + user avatar)
-- **Final Hyprland Desktop Preview**: [`tests/desktop-final-preview.png`](file:///home/jeff/arch-hyprland/tests/desktop-final-preview.png) (1920x1080, 3,733 unique colors, dark foggy colonnade wallpaper, flush dot-workspace Waybar, and frosted translucent Alacritty terminal running Fastfetch and Oh My Posh)
+- **SDDM Astronaut Login Screen**: [`tests/sddm-astronaut-preview.png`](tests/sddm-astronaut-preview.png) (1920x1080, Astronaut theme + user avatar)
+- **Final Hyprland Desktop Preview**: [`tests/desktop-final-preview.png`](tests/desktop-final-preview.png) (1920x1080, dark foggy colonnade wallpaper, flush dot-workspace Waybar, and frosted translucent Alacritty terminal running Fastfetch and Oh My Posh)
 
 ---
 

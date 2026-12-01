@@ -1,6 +1,13 @@
 -- Arch Linux + Hyprland Nordic / OneDark Configuration (Lua)
 -- Native Hyprland 0.57.2 configuration with Apple-inspired polish & cross-OS workflows
 
+local HOME = os.getenv("HOME") or ""
+
+local ok_hw, hw = pcall(dofile, HOME .. "/.config/hypr/hardware.lua")
+if not ok_hw or type(hw) ~= "table" then
+    hw = { no_hardware_cursors = false, env = {} }
+end
+
 ------------------
 ---- MONITORS ----
 ------------------
@@ -27,12 +34,27 @@ hl.env("QT_AUTO_SCREEN_SCALE_FACTOR", "1")
 hl.env("SDL_VIDEODRIVER", "wayland")
 hl.env("CLUTTER_BACKEND", "wayland")
 hl.env("MOZ_ENABLE_WAYLAND", "1")
+local function dir_exists(path)
+    local f = io.open(path, "r")
+    if f then f:close() return true end
+    return false
+end
+
+local activeGtkTheme = dir_exists("/usr/share/themes/Nordic/index.theme") and "Nordic"
+    or (dir_exists("/usr/share/themes/adw-gtk3-dark/index.theme") and "adw-gtk3-dark" or "Adwaita:dark")
+
 hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
-hl.env("GTK_THEME", "Nordic")
+hl.env("GTK_THEME", activeGtkTheme)
 hl.env("XCURSOR_THEME", "Layan-white")
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_THEME", "Layan-white")
 hl.env("HYPRCURSOR_SIZE", "24")
+
+if type(hw.env) == "table" then
+    for k, v in pairs(hw.env) do
+        hl.env(tostring(k), tostring(v))
+    end
+end
 
 -------------------
 ---- AUTOSTART ----
@@ -48,15 +70,15 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("/usr/lib/hyprpolkitagent &")
     hl.exec_cmd("hyprctl setcursor Layan-white 24 &")
     hl.exec_cmd("swayosd-server &")
-    hl.exec_cmd("swaybg -i ~/.config/hypr/wallpaper.png -m fill &")
+    hl.exec_cmd("swaybg -i \"$HOME/Pictures/Wallpapers/bing/default.png\" -m fill &")
     hl.exec_cmd("/usr/local/bin/bing-wallpaper &")
-    hl.exec_cmd("~/.config/waybar/scripts/launch.sh &")
+    hl.exec_cmd("\"$HOME/.config/waybar/scripts/launch.sh\" &")
     hl.exec_cmd("systemctl --user reset-failed swaync.service 2>/dev/null; systemctl --user restart swaync.service 2>/dev/null || swaync &")
     hl.exec_cmd("hypridle &")
     hl.exec_cmd("nm-applet --indicator &")
     hl.exec_cmd("wl-paste --type text --watch cliphist store &")
     hl.exec_cmd("wl-paste --type image --watch cliphist store &")
-    hl.exec_cmd("hyprctl plugin load ~/.local/share/hyprpm/hyprexpo/hyprexpo.so 2>/dev/null || true")
+    hl.exec_cmd("hyprctl plugin load \"$HOME/.local/share/hyprpm/hyprexpo/hyprexpo.so\" 2>/dev/null || true")
 end)
 
 -------------------
@@ -126,7 +148,7 @@ hl.config({
     },
 
     cursor = {
-        no_hardware_cursors = true,
+        no_hardware_cursors = hw.no_hardware_cursors == true,
     },
 
     misc = {
@@ -265,9 +287,10 @@ end
 ---------------------
 
 local mainMod     = "SUPER"
-local terminal    = "alacritty"
+local terminal    = "alacritty --working-directory \"$HOME\""
 local fileManager = "thunar"
-local menu        = "rofi -show drun -config ~/.config/rofi/config.rasi"
+local rofiCfg     = HOME .. "/.config/rofi/config.rasi"
+local menu        = "rofi -show drun -config \"" .. rofiCfg .. "\""
 
 local function toggle_scratchpad(ws_name, app_class, cmd)
     local exists = false
@@ -291,15 +314,15 @@ hl.bind(mainMod .. " + E",               hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + R",               hl.dsp.exec_cmd(menu))
 hl.bind(mainMod .. " + Space",           hl.dsp.exec_cmd(menu))
 hl.bind(mainMod .. " + B",               hl.dsp.exec_cmd("chromium"))
-hl.bind(mainMod .. " + V",               hl.dsp.exec_cmd("cliphist list | rofi -dmenu -config ~/.config/rofi/config.rasi | cliphist decode | wl-copy"))
+hl.bind(mainMod .. " + V",               hl.dsp.exec_cmd("cliphist list | rofi -dmenu -config \"" .. rofiCfg .. "\" | cliphist decode | wl-copy"))
 hl.bind(mainMod .. " + W",               hl.dsp.exec_cmd("waypaper"))
 hl.bind(mainMod .. " + SHIFT + W",       hl.dsp.exec_cmd("/usr/local/bin/bing-wallpaper --random"))
 hl.bind(mainMod .. " + ESCAPE",          hl.dsp.exec_cmd("hyprctl reload"))
 hl.bind(mainMod .. " + SHIFT + P",       hl.dsp.exec_cmd("killall -SIGUSR1 waybar"))
 hl.bind(mainMod .. " + SHIFT + L",       hl.dsp.exec_cmd("hyprlock"))
 hl.bind(mainMod .. " + N",               hl.dsp.exec_cmd("swaync-client -t -sw"))
-hl.bind(mainMod .. " + PRINT",           hl.dsp.exec_cmd("mkdir -p ~/Pictures/Screenshots && grim -g \"$(slurp)\" - | satty -f - -o ~/Pictures/Screenshots/screenshot-$(date +%F_%H-%M-%S).png"))
-hl.bind("Print",                         hl.dsp.exec_cmd("mkdir -p ~/Pictures/Screenshots && grim ~/Pictures/Screenshots/screenshot-$(date +%F_%H-%M-%S).png"))
+hl.bind(mainMod .. " + PRINT",           hl.dsp.exec_cmd("mkdir -p \"$HOME/Pictures/Screenshots\" && grim -g \"$(slurp)\" - | satty -f - -o \"$HOME/Pictures/Screenshots/screenshot-$(date +%F_%H-%M-%S).png\""))
+hl.bind("Print",                         hl.dsp.exec_cmd("mkdir -p \"$HOME/Pictures/Screenshots\" && grim \"$HOME/Pictures/Screenshots/screenshot-$(date +%F_%H-%M-%S).png\""))
 hl.bind("CTRL + SHIFT + ESCAPE",         hl.dsp.exec_cmd("/usr/local/bin/powermenu"))
 
 -- Cross-OS Features: Mission Control Overview, Scratchpad Drawers, Tiling Toggle
@@ -310,15 +333,15 @@ hl.bind(mainMod .. " + TAB", function ()
             return
         end
     end
-    hl.exec_cmd("rofi -show window -config ~/.config/rofi/config.rasi")
+    hl.exec_cmd("rofi -show window -config \"" .. rofiCfg .. "\"")
 end)
 
 hl.bind(mainMod .. " + grave", function ()
-    toggle_scratchpad("terminal", "scratchpad-term", "alacritty --class scratchpad-term")
+    toggle_scratchpad("terminal", "scratchpad-term", "alacritty --class scratchpad-term --working-directory \"$HOME\"")
 end)
 
 hl.bind(mainMod .. " + SHIFT + B", function ()
-    toggle_scratchpad("monitor", "scratchpad-btop", "alacritty --class scratchpad-btop -e btop")
+    toggle_scratchpad("monitor", "scratchpad-btop", "alacritty --class scratchpad-btop --working-directory \"$HOME\" -e btop")
 end)
 
 hl.bind(mainMod .. " + SHIFT + M", function ()

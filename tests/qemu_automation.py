@@ -20,7 +20,7 @@ from http.server import HTTPServer, SimpleHTTPRequestHandler
 import threading
 
 REPO_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-WORK_DIR = "/var/tmp/arch-qemu"
+WORK_DIR = os.environ.get("ARCH_QEMU_DIR", "/var/tmp/arch-qemu")
 DISK_PATH = os.path.join(WORK_DIR, "arch-test.qcow2")
 ISO_PATH = "/var/tmp/archlinux-x86_64.iso"
 OVMF_CODE = "/usr/share/edk2/x64/OVMF_CODE.4m.fd"

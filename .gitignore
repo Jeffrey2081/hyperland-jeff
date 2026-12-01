@@ -4,5 +4,9 @@
 *.iso
 *.fd
 *.log
+*.ppm
 arch-hyprland-qemu/
 tmp/
+tests/desktop-qemu.ppm
+tests/sddm-astronaut-preview.ppm
+tests/verify_*.png

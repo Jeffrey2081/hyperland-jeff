@@ -54,11 +54,11 @@ echo "=== [4/6] Validating Every Official Package Name Resolution ==="
 PACKAGES=(
     base base-devel linux linux-headers linux-firmware btrfs-progs snapper snap-pac grub-btrfs inotify-tools
     zram-generator networkmanager network-manager-applet reflector pacman-contrib grub efibootmgr git curl wget openssh man-db man-pages
-    hyprland uwsm waybar rofi hyprpaper hyprlock hypridle hyprpolkitagent swaync cmake meson cpio pkgconf sushi ydotool wtype xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-utils xdg-user-dirs xorg-xwayland qt5-wayland qt6-wayland grim slurp satty wl-clipboard cliphist nwg-look
+    hyprland uwsm waybar rofi hyprlock hypridle hyprpolkitagent swaync cmake meson cpio pkgconf sushi ydotool wtype xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-utils xdg-user-dirs xorg-xwayland qt5-wayland qt6-wayland grim slurp satty wl-clipboard cliphist nwg-look
     pipewire pipewire-pulse pipewire-alsa pipewire-jack wireplumber pavucontrol brightnessctl swayosd playerctl power-profiles-daemon gst-plugins-good gst-plugins-bad gst-plugins-ugly
     chromium thunar tumbler ffmpegthumbnailer gvfs gvfs-mtp udisks2 ntfs-3g file-roller unzip 7zip alacritty mpv imv zathura zathura-pdf-mupdf flatpak papirus-icon-theme adw-gtk-theme qt5ct qt6ct noto-fonts noto-fonts-cjk noto-fonts-emoji ttf-jetbrains-mono-nerd ttf-liberation otf-font-awesome
     zsh neovim btop fastfetch eza bat fzf zoxide ripgrep fd tealdeer
-    qt6-svg qt6-virtualkeyboard qt6-multimedia qt6-multimedia-ffmpeg qt6-declarative qt6-5compat ttf-firacode-nerd code awww swaybg jq
+    qt6-svg qt6-virtualkeyboard qt6-multimedia qt6-multimedia-ffmpeg qt6-declarative qt6-5compat ttf-firacode-nerd fontconfig code awww swaybg jq
     sddm
     qemu-desktop libvirt virt-manager virt-viewer dnsmasq iptables edk2-ovmf swtpm openbsd-netcat dmidecode virtiofsd firewalld
     docker docker-compose freerdp
@@ -122,9 +122,44 @@ echo "  -> Validating Rofi configuration syntax..."
 rofi -dump-config -config configs/rofi/config.rasi >/dev/null
 echo "    ✓ Validated configs/rofi/config.rasi"
 
+echo "  -> Validating Fontconfig XML & Qt5/Qt6/btop configs..."
+python3 -c "
+import xml.etree.ElementTree as ET, configparser
+ET.parse('configs/fontconfig/fonts.conf')
+for p in ('configs/qt5ct/qt5ct.conf', 'configs/qt6ct/qt6ct.conf'):
+    cp = configparser.ConfigParser()
+    cp.read(p)
+    assert 'Appearance' in cp
+with open('configs/btop/btop.conf') as f:
+    assert 'onedark' in f.read()
+print('    ✓ Validated fontconfig/fonts.conf, qt5ct, qt6ct, btop.conf')
+"
+
+echo "  -> Checking repository for hardcoded user/file URI paths..."
+python3 -c "
+import subprocess, sys
+bad_tokens = ['/home/' + 'jeff', 'file:///' + 'home/']
+files = subprocess.check_output(['git', '-c', 'safe.directory=/workspace', 'ls-files'], text=True).splitlines()
+hits = []
+for f in files:
+    try:
+        txt = open(f, errors='ignore').read()
+    except OSError:
+        continue
+    for tok in bad_tokens:
+        if tok in txt:
+            hits.append((f, tok))
+if hits:
+    print('❌ Hardcoded paths found:', hits)
+    sys.exit(1)
+print('    ✓ Zero hardcoded user or file:// paths across all tracked files')
+"
+
 echo "  -> Validating Hyprland config syntax against installed $(hyprland --version | head -n 1)..."
 useradd -m hyprcheck 2>/dev/null || true
-mkdir -p /tmp/hyprcheck-xdg && chown -R hyprcheck:hyprcheck /tmp/hyprcheck-xdg
+mkdir -p /tmp/hyprcheck-xdg /home/hyprcheck/.config/hypr
+cp configs/hypr/hardware.lua /home/hyprcheck/.config/hypr/hardware.lua
+chown -R hyprcheck:hyprcheck /tmp/hyprcheck-xdg /home/hyprcheck
 su - hyprcheck -c "XDG_RUNTIME_DIR=/tmp/hyprcheck-xdg Hyprland --verify-config --config $(pwd)/configs/hypr/hyprland.lua" >/dev/null
 echo "    ✓ Validated configs/hypr/hyprland.lua via Hyprland --verify-config"
 
