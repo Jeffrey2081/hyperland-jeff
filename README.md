@@ -9,7 +9,7 @@ A production-grade, automated Arch Linux installer and desktop environment confi
 Boot any machine into the official [Arch Linux Live ISO](https://archlinux.org/download/) in **UEFI mode**, ensure network connectivity, and execute:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Jeffrey2081/arch-hyprland/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Jeffrey2081/hyperland-jeff/main/install.sh | bash
 ```
 
 > **Custom Repository Target:**
@@ -22,22 +22,21 @@ curl -fsSL https://raw.githubusercontent.com/Jeffrey2081/arch-hyprland/main/inst
 
 ## Visual Design & Architecture
 
-The desktop translates classic tiling workflows (BSPWM, Polybar, SXHKD, Picom) into modern native Wayland components:
+The desktop is built with native Wayland components styled in OneDark/Nordic colors:
 
-| Legacy X11 Component | Native Wayland Replacement | Role & Styling |
-| :--- | :--- | :--- |
-| **bspwm + sxhkd** | **Hyprland** (0.57+) | Dynamic tiling, smooth animations, OneDark borders (`#61afef` to `#c678dd`) |
-| **polybar** | **Waybar** | Status bar with workspaces, media controls, VM monitor, and tray |
-| **rofi (X11)** | **Rofi 2.x** (Native Wayland) | Application launcher, window switcher, and clipboard picker |
-| **picom** | **Hyprland Compositor** | Native hardware blur, rounded corners, and drop shadows |
-| **feh** | **swaybg + awww + bing-wallpaper** | Native Wayland wallpaper rendering (`assets/wallpaper.png`) with Bing UHD sync |
-| **scrot / maim** | **grim + slurp + satty** | Interactive region capture with instant on-screen annotation |
-| **xclip** | **wl-clipboard + cliphist** | Persistent clipboard history accessible via Super+V |
-| **dunst** | **SwayNC** | Frosted Control Center drawer (`Super + N`) with Wi-Fi, Bluetooth, DND, and sliders |
-| **i3lock** | **Hyprlock + Hypridle** | Hardware-accelerated lock screen with auto-dimming and DPMS sleep |
-| — | **Hyprexpo / Rofi Overview** | Mission Control workspace window grid (`Super + Tab`) |
-| — | **Hyprland Special Workspaces** | Floating scratchpads for terminal (`Super + Grave`) and `btop` (`Super + Shift + B`) |
-| — | **GNOME Sushi + Layout Toggle** | Instant Quick Look previews in Thunar (`Space`) and layout toggle (`Super + Shift + M`) |
+| Component | Role & Styling |
+| :--- | :--- |
+| **Hyprland** (0.57+) | Native Lua compositor (`hyprland.lua`), dynamic tiling, spring animations, frosted blur & shadows |
+| **Waybar** | Status bar with dot workspaces, media controls, VM monitor, notification bell, and power menu |
+| **Rofi 2.x** (Native Wayland) | Application launcher, window switcher, and clipboard picker |
+| **swaybg + awww + bing-wallpaper** | Native Wayland wallpaper rendering (`assets/wallpaper.png`) with Bing UHD sync |
+| **grim + slurp + satty** | Interactive region capture with instant on-screen annotation |
+| **wl-clipboard + cliphist** | Persistent clipboard history accessible via Super+V |
+| **SwayNC** | Frosted Control Center drawer (`Super + N`) with Wi-Fi, Bluetooth, DND, and sliders |
+| **Hyprlock + Hypridle** | Hardware-accelerated lock screen with auto-dimming and DPMS sleep |
+| **Hyprexpo / Rofi Overview** | Mission Control workspace window grid (`Super + Tab`) |
+| **Hyprland Special Workspaces** | Floating scratchpads for terminal (`Super + Grave`) and `btop` (`Super + Shift + B`) |
+| **GNOME Sushi + Layout Toggle** | Instant Quick Look previews in Thunar (`Space`) and layout toggle (`Super + Shift + M`) |
 
 ### OneDark Color Palette
 - **Background**: `#282c34`
@@ -171,18 +170,6 @@ In `agy`, type `/arch-troubleshooter` or describe an issue to diagnose and repai
 
 ---
 
-## SDDM Astronaut Theme & Desktop Aesthetics
-
-The workstation includes a themed login screen and desktop aesthetic:
-
-- **SDDM Login Theme**: Powered by [`sddm-astronaut-theme`](https://github.com/Keyitdev/sddm-astronaut-theme) with embedded virtual keyboard support (`qtvirtualkeyboard`) and custom Nordic Arch user avatar (`assets/face.png` deployed to `/usr/share/sddm/faces/$USER.face.icon` and `~/.face.icon`).
-- **Atmospheric Colonnade Wallpaper**: Moody 1920x1080 dark foggy blue-slate architectural colonnade wallpaper (`assets/wallpaper.png`, `#1b2631`, `#243442`, `#2e4053`) preloaded at boot via `swaybg`.
-- **Automated UHD Bing Wallpaper Rotator**: Systemd user timer (`bing-wallpaper.timer`) executing `/usr/local/bin/bing-wallpaper`. Fetches daily UHD/1080p images into `~/Pictures/Wallpapers/bing/`, maintains a rolling cache of 30 images, links `~/.config/hypr/current-wallpaper.jpg` for `hyprlock`, and allows manual cycling via `Super + W` and `Super + Shift + W`.
-- **Shell & Terminal**: Frosted translucent Alacritty (`opacity = 0.78`, `blur = true`, FiraCode Nerd Font) with Fastfetch ASCII logo and a two-line Oh My Posh prompt (`theme.omp.json` featuring `#61afef` directory path and `#98c379`/`#e06c75` status chevron `❯`).
-- **Slim Waybar**: 26px flush top bar (`rgba(30, 34, 42, 0.85)`) with dot workspace indicators (`●`/`○`), Arch launcher (`󰣇`), clock, notification count, smart VM pill, audio, memory, CPU, network, and power menu button (`⏻`).
-
----
-
 ## Keybinding Cheat Sheet
 
 | Key Combination | Action |
@@ -215,34 +202,3 @@ The workstation includes a themed login screen and desktop aesthetic:
 | **XF86AudioMute** | Toggle audio mute (`wpctl`) |
 | **XF86MonBrightnessUp / Down** | Adjust display brightness (`brightnessctl`) |
 | **XF86AudioPlay / Next / Prev** | Control media playback (`playerctl`) |
-
----
-
-## Visual Verification Artifacts
-
-End-to-end VM and container test artifacts are stored in `tests/`:
-
-- **SDDM Astronaut Login Screen**: [`tests/sddm-astronaut-preview.png`](tests/sddm-astronaut-preview.png) (1920x1080, Astronaut theme + user avatar)
-- **Final Hyprland Desktop Preview**: [`tests/desktop-final-preview.png`](tests/desktop-final-preview.png) (1920x1080, dark foggy colonnade wallpaper, flush dot-workspace Waybar, and frosted translucent Alacritty terminal running Fastfetch and Oh My Posh)
-
----
-
-## Container and QEMU Testing
-
-### Automated Docker Verification
-Run the verification test suite in an official Arch Linux container:
-```bash
-./tests/validate-in-docker.sh
-```
-This tests:
-1. `[multilib]` synchronization and package availability for all 131 dependencies.
-2. `bash -n` and `shellcheck` across all installer scripts.
-3. Syntax parsing for ZSH (`.zshrc`), TOML (`alacritty.toml`), JSON/JSONC (`waybar/config.jsonc`, `theme.omp.json`, `fastfetch/config.jsonc`), and Hyprland keywords.
-4. Clean non-root `yay-bin` build and `agy` installation.
-5. SKILL.md YAML frontmatter validation.
-
-### Full VM Testing in QEMU
-To test partitioning, UEFI boot, and Btrfs subvolume layout in an isolated virtual machine:
-```bash
-./tests/test-in-qemu.sh
-```
