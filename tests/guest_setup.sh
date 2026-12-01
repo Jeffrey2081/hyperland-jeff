@@ -3,15 +3,16 @@ set -e
 
 echo "=== GUEST SETUP STAGE 1: SDDM ASTRONAUT THEME ==="
 
-# 1. Install Qt6 multimedia & QML dependencies for SDDM, swayosd, and jq
-pacman -Sy --noconfirm qt6-multimedia qt6-declarative qt6-5compat qt6-svg qt6-virtualkeyboard qt6-multimedia-ffmpeg swayosd jq
+# 1. Install Qt6 multimedia & QML dependencies for SDDM, swayosd, jq, swaync, sushi, ydotool, wtype
+pacman -Sy --noconfirm qt6-multimedia qt6-declarative qt6-5compat qt6-svg qt6-virtualkeyboard qt6-multimedia-ffmpeg swayosd jq swaync sushi ydotool wtype
 
 # 2. Setup user config directories
 mkdir -p /home/jeff/.config/hypr \
          /home/jeff/Pictures/Wallpapers/bing \
          /home/jeff/.config/swayosd \
+         /home/jeff/.config/swaync \
+         /home/jeff/.config/Thunar \
          /home/jeff/.config/rofi \
-         /home/jeff/.config/mako \
          /home/jeff/.config/waybar \
          /home/jeff/.config/alacritty \
          /home/jeff/.config/oh-my-posh \
@@ -29,8 +30,11 @@ cp /usr/share/sddm/faces/jeff.face.icon /home/jeff/.face.icon
 
 # 4. Dotfiles & configs
 curl -fsSL http://10.0.2.2:8089/configs/swayosd/style.css -o /home/jeff/.config/swayosd/style.css
+curl -fsSL http://10.0.2.2:8089/configs/swaync/config.json -o /home/jeff/.config/swaync/config.json
+curl -fsSL http://10.0.2.2:8089/configs/swaync/style.css -o /home/jeff/.config/swaync/style.css
+curl -fsSL http://10.0.2.2:8089/configs/Thunar/uca.xml -o /home/jeff/.config/Thunar/uca.xml
+curl -fsSL http://10.0.2.2:8089/configs/Thunar/accels.scm -o /home/jeff/.config/Thunar/accels.scm
 curl -fsSL http://10.0.2.2:8089/configs/rofi/config.rasi -o /home/jeff/.config/rofi/config.rasi
-curl -fsSL http://10.0.2.2:8089/configs/mako/config -o /home/jeff/.config/mako/config
 curl -fsSL http://10.0.2.2:8089/configs/waybar/config.jsonc -o /home/jeff/.config/waybar/config.jsonc
 curl -fsSL http://10.0.2.2:8089/configs/waybar/style.css -o /home/jeff/.config/waybar/style.css
 mkdir -p /home/jeff/.config/waybar/scripts
@@ -43,7 +47,7 @@ curl -fsSL http://10.0.2.2:8089/configs/systemd/user/waybar.service -o /home/jef
 curl -fsSL http://10.0.2.2:8089/configs/systemd/user/bing-wallpaper.service -o /home/jeff/.config/systemd/user/bing-wallpaper.service
 curl -fsSL http://10.0.2.2:8089/configs/systemd/user/bing-wallpaper.timer -o /home/jeff/.config/systemd/user/bing-wallpaper.timer
 curl -fsSL http://10.0.2.2:8089/configs/hypr/hyprland.conf -o /home/jeff/.config/hypr/hyprland.conf
-rm -f /home/jeff/.config/hypr/hyprland.lua
+curl -fsSL http://10.0.2.2:8089/configs/hypr/hyprland.lua -o /home/jeff/.config/hypr/hyprland.lua
 curl -fsSL http://10.0.2.2:8089/configs/hypr/hyprlock.conf -o /home/jeff/.config/hypr/hyprlock.conf
 curl -fsSL http://10.0.2.2:8089/configs/hypr/hypridle.conf -o /home/jeff/.config/hypr/hypridle.conf
 curl -fsSL http://10.0.2.2:8089/configs/alacritty/alacritty.toml -o /home/jeff/.config/alacritty/alacritty.toml

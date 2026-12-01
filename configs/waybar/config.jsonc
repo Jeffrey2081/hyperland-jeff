@@ -29,7 +29,7 @@
   "custom/arch": {
     "format": "󰣇",
     "tooltip": false,
-    "on-click": "rofi -show drun -theme ~/.config/rofi/config.rasi"
+    "on-click": "rofi -show drun -config ~/.config/rofi/config.rasi"
   },
 
   "clock": {
@@ -65,9 +65,11 @@
       "dnd-inhibited-none": "󰂛"
     },
     "return-type": "json",
-    "exec-if": "command -v makoctl",
-    "exec": "echo '{\"alt\": \"none\", \"tooltip\": \"Notifications\"}'",
-    "on-click": "makoctl dismiss -a"
+    "exec-if": "which swaync-client",
+    "exec": "swaync-client -swb",
+    "on-click": "swaync-client -t -sw",
+    "on-click-right": "swaync-client -d -sw",
+    "escape": true
   },
 
   "custom/vm_status": {

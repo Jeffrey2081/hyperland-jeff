@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<actions>
+<action>
+	<icon>system-search</icon>
+	<name>Quick Look Preview</name>
+	<submenu></submenu>
+	<unique-id>1700000000001-1</unique-id>
+	<command>sh -c 'f=%f; if command -v sushi >/dev/null 2>&1; then sushi "$f"; else case "$(file -b --mime-type "$f")" in image/*) imv "$f" ;; application/pdf) zathura "$f" ;; video/*|audio/*) mpv "$f" ;; *) xdg-open "$f" ;; esac; fi'</command>
+	<description>Instant Quick Look preview via GNOME Sushi with native fallbacks</description>
+	<range>*</range>
+	<patterns>*</patterns>
+	<startup-notify/>
+	<directories/>
+	<audio-files/>
+	<image-files/>
+	<other-files/>
+	<text-files/>
+	<video-files/>
+</action>
+</actions>

@@ -33,8 +33,11 @@ The desktop translates classic tiling workflows (BSPWM, Polybar, SXHKD, Picom) i
 | **feh** | **Hyprpaper** | Native Wayland wallpaper rendering (`assets/wallpaper.png`) |
 | **scrot / maim** | **grim + slurp + satty** | Interactive region capture with instant on-screen annotation |
 | **xclip** | **wl-clipboard + cliphist** | Persistent clipboard history accessible via Super+V |
-| **dunst** | **Mako** | Low-latency OneDark notification toasts |
+| **dunst** | **SwayNC** | Frosted Control Center drawer (`Super + N`) with Wi-Fi, Bluetooth, DND, and sliders |
 | **i3lock** | **Hyprlock + Hypridle** | Hardware-accelerated lock screen with auto-dimming and DPMS sleep |
+| — | **Hyprexpo / Rofi Overview** | Mission Control workspace window grid (`Super + Tab`) |
+| — | **Hyprland Special Workspaces** | Floating scratchpads for terminal (`Super + Grave`) and `btop` (`Super + Shift + B`) |
+| — | **GNOME Sushi + Layout Toggle** | Instant Quick Look previews in Thunar (`Space`) and layout toggle (`Super + Shift + M`) |
 
 ### OneDark Color Palette
 - **Background**: `#282c34`
@@ -188,12 +191,17 @@ The workstation includes a themed login screen and desktop aesthetic:
 | **Super + Alt + C** | Launch Visual Studio Code (`code`) |
 | **Super + E** | Open Thunar file manager |
 | **Super + R** | Application launcher (`rofi -show drun`) |
-| **Super + Tab** | Active window switcher (`rofi -show window`) |
+| **Super + Tab** | Mission Control workspace overview (`hyprexpo` / `rofi -show window`) |
+| **Super + Grave** | Toggle floating terminal scratchpad (`special:terminal`) |
+| **Super + Shift + B** | Toggle floating `btop` monitor scratchpad (`special:monitor`) |
+| **Super + N** | Toggle SwayNC Frosted Control Center drawer |
+| **Super + Shift + M** | Toggle workspace layout between `dwindle` and `master` |
+| **Space (in Thunar)** | Quick Look preview via `sushi` (`imv` / `zathura` fallback) |
 | **Super + V** | Clipboard history picker (`cliphist` + `rofi`) |
 | **Super + B** | Launch web browser |
-| **Super + Q** | Close focused window |
-| **Super + Space** | Toggle floating mode |
-| **Super + F** | Toggle fullscreen |
+| **Super + Q** / **Super + C** | Close focused window |
+| **Super + T** | Toggle floating mode |
+| **Super + M** / **Super + F** | Toggle monocle fullscreen / true fullscreen |
 | **Super + Print** / **Print** | Interactive screenshot with annotation (`grim` + `slurp` + `satty`) |
 | **Super + Shift + L** | Lock workstation (`hyprlock`) |
 | **Super + Escape** / **Super + Shift + P** | Rofi Power Menu (`powermenu` - Lock, Suspend, Reboot, Shutdown, Logout) |

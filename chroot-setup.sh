@@ -207,7 +207,14 @@ pacman -S --needed --noconfirm \
     hyprlock \
     hypridle \
     hyprpolkitagent \
-    mako \
+    swaync \
+    cmake \
+    meson \
+    cpio \
+    pkgconf \
+    sushi \
+    ydotool \
+    wtype \
     xdg-desktop-portal-hyprland \
     xdg-desktop-portal-gtk \
     xdg-utils \
@@ -390,7 +397,21 @@ cat << 'EOF' > /etc/firewalld/zones/trusted.xml
 </zone>
 EOF
 
-# 12. Install AUR Helper (yay-bin) as the non-root user
+# 12. Optional Chaotic-AUR Binary Cache + AUR Helper (yay-bin)
+echo "-> Configuring optional Chaotic-AUR binary cache for faster AUR installs..."
+if ! grep -q '^\[chaotic-aur\]' /etc/pacman.conf; then
+    if pacman-key --recv-key 3056513887B78AEB --keyserver keyserver.ubuntu.com >/dev/null 2>&1 \
+        && pacman-key --lsign-key 3056513887B78AEB >/dev/null 2>&1 \
+        && pacman -U --noconfirm 'https://cdn-mirror.chaotic.cx/chaotic-aur/chaotic-keyring.pkg.tar.zst' >/dev/null 2>&1 \
+        && pacman -U --noconfirm 'https://cdn-mirror.chaotic.cx/chaotic-aur/chaotic-mirrorlist.pkg.tar.zst' >/dev/null 2>&1; then
+        printf '\n[chaotic-aur]\nInclude = /etc/pacman.d/chaotic-mirrorlist\n' >> /etc/pacman.conf
+        pacman -Sy --noconfirm >/dev/null 2>&1 || true
+        pacman -S --needed --noconfirm nordic-theme waypaper oh-my-posh-bin layan-cursor-theme-git btrfs-assistant 2>/dev/null || true
+    else
+        echo "Warning: Chaotic-AUR unavailable, falling back to AUR source builds via yay."
+    fi
+fi
+
 echo "-> Compiling and installing yay-bin as user '$SYS_USER'..."
 su - "$SYS_USER" -c "
     git clone https://aur.archlinux.org/yay-bin.git /tmp/yay-bin
@@ -399,7 +420,7 @@ su - "$SYS_USER" -c "
     rm -rf /tmp/yay-bin
 "
 
-# Install btrfs-assistant and aesthetic packages via yay
+# Install remaining AUR aesthetic packages via yay (fast no-op if already cached from Chaotic-AUR)
 echo "-> Installing AUR packages (btrfs-assistant, oh-my-posh-bin, waypaper, nordic-theme, layan-cursor-theme-git)..."
 su - "$SYS_USER" -c "yay -S --needed --noconfirm btrfs-assistant oh-my-posh-bin waypaper nordic-theme layan-cursor-theme-git" || true
 

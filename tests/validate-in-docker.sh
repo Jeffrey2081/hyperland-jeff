@@ -54,7 +54,7 @@ echo "=== [4/6] Validating Every Official Package Name Resolution ==="
 PACKAGES=(
     base base-devel linux linux-headers linux-firmware btrfs-progs snapper snap-pac grub-btrfs inotify-tools
     zram-generator networkmanager network-manager-applet reflector pacman-contrib grub efibootmgr git curl wget openssh man-db man-pages
-    hyprland uwsm waybar rofi hyprpaper hyprlock hypridle hyprpolkitagent mako xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-utils xdg-user-dirs xorg-xwayland qt5-wayland qt6-wayland grim slurp satty wl-clipboard cliphist nwg-look
+    hyprland uwsm waybar rofi hyprpaper hyprlock hypridle hyprpolkitagent swaync cmake meson cpio pkgconf sushi ydotool wtype xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xdg-utils xdg-user-dirs xorg-xwayland qt5-wayland qt6-wayland grim slurp satty wl-clipboard cliphist nwg-look
     pipewire pipewire-pulse pipewire-alsa pipewire-jack wireplumber pavucontrol brightnessctl swayosd playerctl power-profiles-daemon gst-plugins-good gst-plugins-bad gst-plugins-ugly
     chromium thunar tumbler ffmpegthumbnailer gvfs gvfs-mtp udisks2 ntfs-3g file-roller unzip 7zip alacritty mpv imv zathura zathura-pdf-mupdf flatpak papirus-icon-theme noto-fonts noto-fonts-cjk noto-fonts-emoji ttf-jetbrains-mono-nerd ttf-liberation otf-font-awesome
     zsh neovim btop fastfetch eza bat fzf zoxide ripgrep fd tealdeer
@@ -97,10 +97,10 @@ with open('configs/alacritty/alacritty.toml', 'rb') as fp:
 print('    ✓ Validated configs/alacritty/alacritty.toml')
 "
 
-echo "  -> Validating JSON/JSONC files (theme.omp.json, fastfetch/config.jsonc, waybar/config.jsonc)..."
+echo "  -> Validating JSON/JSONC files (theme.omp.json, fastfetch/config.jsonc, waybar/config.jsonc, swaync/config.json)..."
 python3 -c "
 import json
-for f in ['configs/oh-my-posh/theme.omp.json', 'configs/waybar/config.jsonc', 'configs/fastfetch/config.jsonc']:
+for f in ['configs/oh-my-posh/theme.omp.json', 'configs/waybar/config.jsonc', 'configs/fastfetch/config.jsonc', 'configs/swaync/config.json']:
     with open(f, 'r') as fp:
         lines = [line for line in fp if not line.strip().startswith('//')]
         json.loads(''.join(lines))
@@ -123,8 +123,10 @@ rofi -dump-config -config configs/rofi/config.rasi >/dev/null
 echo "    ✓ Validated configs/rofi/config.rasi"
 
 echo "  -> Validating Hyprland config syntax against installed $(hyprland --version | head -n 1)..."
-grep -q "no_hardware_cursors" configs/hypr/hardware.conf
-echo "    ✓ Validated native cursor { no_hardware_cursors = false } block"
+useradd -m hyprcheck 2>/dev/null || true
+mkdir -p /tmp/hyprcheck-xdg && chown -R hyprcheck:hyprcheck /tmp/hyprcheck-xdg
+su - hyprcheck -c "XDG_RUNTIME_DIR=/tmp/hyprcheck-xdg Hyprland --verify-config --config $(pwd)/configs/hypr/hyprland.lua" >/dev/null
+echo "    ✓ Validated configs/hypr/hyprland.lua via Hyprland --verify-config"
 
 echo "  -> Validating YAML frontmatter on arch-troubleshooter/SKILL.md..."
 python3 -c '
