@@ -229,6 +229,7 @@ pacman -S --needed --noconfirm \
     wl-clipboard \
     cliphist \
     nwg-look \
+    nwg-displays \
     pipewire \
     pipewire-pulse \
     pipewire-alsa \

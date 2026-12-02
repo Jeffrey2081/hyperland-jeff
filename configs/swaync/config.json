@@ -70,6 +70,10 @@
           "update-command": "sh -c 'swaync-client -D | grep -q true && echo true || echo false'"
         },
         {
+          "label": "󰍹  Displays",
+          "command": "nwg-displays"
+        },
+        {
           "label": "󰒓  Power",
           "command": "/usr/local/bin/powermenu"
         }

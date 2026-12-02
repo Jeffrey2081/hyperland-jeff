@@ -12,12 +12,16 @@ end
 ---- MONITORS ----
 ------------------
 
-hl.monitor({
-    output   = "",
-    mode     = "preferred",
-    position = "auto",
-    scale    = "auto",
-})
+local ok_mon = pcall(dofile, HOME .. "/.config/hypr/monitors.lua")
+if not ok_mon then
+    hl.monitor({
+        output   = "",
+        mode     = "preferred",
+        position = "auto",
+        scale    = "auto",
+    })
+end
+pcall(dofile, HOME .. "/.config/hypr/workspaces.lua")
 
 -------------------------------
 ---- ENVIRONMENT VARIABLES ----
@@ -154,6 +158,7 @@ hl.config({
         background_color         = 0x1e222a,
         disable_hyprland_logo    = true,
         disable_splash_rendering = true,
+        disable_autoreload       = false,
         force_default_wallpaper  = 0,
         mouse_move_enables_dpms  = true,
         key_press_enables_dpms   = true,
@@ -218,6 +223,15 @@ hl.window_rule({
     size    = "780 520",
     center  = true,
     opacity = "0.94 0.88",
+})
+
+hl.window_rule({
+    name    = "nwg-displays-window",
+    match   = { class = "^(nwg-displays)$" },
+    float   = true,
+    size    = "900 620",
+    center  = true,
+    opacity = "0.94 0.90",
 })
 
 hl.window_rule({
@@ -338,6 +352,7 @@ hl.bind(mainMod .. " + X",               hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + Return",          hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + ALT + C",         hl.dsp.exec_cmd("code"))
 hl.bind(mainMod .. " + E",               hl.dsp.exec_cmd(fileManager))
+hl.bind(mainMod .. " + P",               hl.dsp.exec_cmd("nwg-displays"))
 hl.bind(mainMod .. " + R",               hl.dsp.exec_cmd(menu))
 hl.bind(mainMod .. " + Space",           hl.dsp.exec_cmd(menu))
 hl.bind(mainMod .. " + B",               hl.dsp.exec_cmd("chromium"))
