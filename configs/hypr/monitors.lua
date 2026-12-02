@@ -1,6 +1,3 @@
-hl.monitor({
-    output   = "",
-    mode     = "preferred",
-    position = "auto",
-    scale    = "auto",
-})
+return {
+    { name = "", mode = "preferred", position = "auto", scale = 1 },
+}

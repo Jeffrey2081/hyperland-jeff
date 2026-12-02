@@ -71,7 +71,7 @@
         },
         {
           "label": "󰍹  Displays",
-          "command": "nwg-displays"
+          "command": "/usr/local/bin/display-settings"
         },
         {
           "label": "󰒓  Power",

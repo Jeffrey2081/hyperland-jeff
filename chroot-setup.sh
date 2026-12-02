@@ -229,7 +229,6 @@ pacman -S --needed --noconfirm \
     wl-clipboard \
     cliphist \
     nwg-look \
-    nwg-displays \
     pipewire \
     pipewire-pulse \
     pipewire-alsa \
@@ -473,6 +472,7 @@ install -m 755 "${STAGE_DIR}/scripts/powermenu" /usr/local/bin/powermenu
 install -m 755 "${STAGE_DIR}/scripts/volume-popup" /usr/local/bin/volume-popup
 install -m 755 "${STAGE_DIR}/scripts/time-machine" /usr/local/bin/time-machine
 install -m 755 "${STAGE_DIR}/scripts/desktop-xray" /usr/local/bin/desktop-xray
+install -m 755 "${STAGE_DIR}/scripts/display-settings" /usr/local/bin/display-settings
 install -m 644 "${STAGE_DIR}/assets/windows-vm.desktop" /usr/share/applications/windows-vm.desktop
 install -m 644 "${STAGE_DIR}/assets/windows-vm-install.desktop" /usr/share/applications/windows-vm-install.desktop
 

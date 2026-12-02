@@ -12,8 +12,17 @@ end
 ---- MONITORS ----
 ------------------
 
-local ok_mon = pcall(dofile, HOME .. "/.config/hypr/monitors.lua")
-if not ok_mon then
+local ok_mon, monitors = pcall(dofile, HOME .. "/.config/hypr/monitors.lua")
+if ok_mon and type(monitors) == "table" and #monitors > 0 then
+    for _, m in ipairs(monitors) do
+        hl.monitor({
+            output   = m.name or "",
+            mode     = m.mode or "preferred",
+            position = m.position or "auto",
+            scale    = m.scale or 1,
+        })
+    end
+else
     hl.monitor({
         output   = "",
         mode     = "preferred",
@@ -21,7 +30,6 @@ if not ok_mon then
         scale    = "auto",
     })
 end
-pcall(dofile, HOME .. "/.config/hypr/workspaces.lua")
 
 -------------------------------
 ---- ENVIRONMENT VARIABLES ----
@@ -226,10 +234,10 @@ hl.window_rule({
 })
 
 hl.window_rule({
-    name    = "nwg-displays-window",
-    match   = { class = "^(nwg-displays)$" },
+    name    = "display-settings-window",
+    match   = { class = "^(display-settings)$" },
     float   = true,
-    size    = "900 620",
+    size    = "350 280",
     center  = true,
     opacity = "0.94 0.90",
 })
@@ -352,7 +360,7 @@ hl.bind(mainMod .. " + X",               hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + Return",          hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + ALT + C",         hl.dsp.exec_cmd("code"))
 hl.bind(mainMod .. " + E",               hl.dsp.exec_cmd(fileManager))
-hl.bind(mainMod .. " + P",               hl.dsp.exec_cmd("nwg-displays"))
+hl.bind(mainMod .. " + P",               hl.dsp.exec_cmd("/usr/local/bin/display-settings"))
 hl.bind(mainMod .. " + R",               hl.dsp.exec_cmd(menu))
 hl.bind(mainMod .. " + Space",           hl.dsp.exec_cmd(menu))
 hl.bind(mainMod .. " + B",               hl.dsp.exec_cmd("chromium"))

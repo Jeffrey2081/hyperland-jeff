@@ -1,0 +1,357 @@
+#!/usr/bin/env python3
+"""Frosted Nordic GTK3 Display Settings dropdown utility for Hyprland."""
+
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GLib, Gtk
+
+HOME = os.path.expanduser("~")
+MONITORS_LUA = os.path.join(HOME, ".config", "hypr", "monitors.lua")
+PID_PATH = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "display-settings.pid")
+
+CSS = b"""
+window#display-settings {
+    background-color: rgba(30, 34, 42, 0.90);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px;
+    color: #d8dee9;
+}
+
+#ds-root {
+    padding: 16px 18px;
+}
+
+#ds-title {
+    color: #eceff4;
+    font-family: "FiraCode Nerd Font Mono", "JetBrainsMono Nerd Font Mono", sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+#ds-status {
+    color: #98c379;
+    font-family: "FiraCode Nerd Font Mono", "JetBrainsMono Nerd Font Mono", sans-serif;
+    font-size: 10px;
+}
+
+label.ds-label {
+    color: #abb2bf;
+    font-family: "FiraCode Nerd Font Mono", "JetBrainsMono Nerd Font Mono", sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+combobox button.combo {
+    background: rgba(20, 24, 30, 0.78);
+    color: #d8dee9;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 8px;
+    padding: 4px 10px;
+    font-family: "FiraCode Nerd Font Mono", "JetBrainsMono Nerd Font Mono", sans-serif;
+    font-size: 11px;
+    box-shadow: none;
+}
+
+combobox button.combo:hover,
+combobox button.combo:focus {
+    border-color: #61afef;
+}
+
+button.ds-btn {
+    background: rgba(97, 175, 239, 0.18);
+    color: #61afef;
+    border: 1px solid rgba(97, 175, 239, 0.40);
+    border-radius: 9px;
+    padding: 6px 12px;
+    font-family: "FiraCode Nerd Font Mono", "JetBrainsMono Nerd Font Mono", sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+    box-shadow: none;
+}
+
+button.ds-btn:hover {
+    background: rgba(97, 175, 239, 0.30);
+}
+
+button.ds-btn.secondary {
+    background: rgba(255, 255, 255, 0.06);
+    color: #abb2bf;
+    border-color: rgba(255, 255, 255, 0.10);
+}
+
+button.ds-btn.secondary:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: #eceff4;
+}
+"""
+
+
+def toggle_existing() -> bool:
+    if not os.path.exists(PID_PATH):
+        return False
+    try:
+        with open(PID_PATH, "r", encoding="utf-8") as fh:
+            old_pid = int(fh.read().strip())
+        if old_pid != os.getpid():
+            os.kill(old_pid, signal.SIGTERM)
+            try:
+                os.remove(PID_PATH)
+            except FileNotFoundError:
+                pass
+            return True
+    except (ValueError, ProcessLookupError, PermissionError, OSError):
+        try:
+            os.remove(PID_PATH)
+        except FileNotFoundError:
+            pass
+    return False
+
+
+def get_monitors() -> list[dict]:
+    raw = subprocess.check_output(["hyprctl", "-j", "monitors"], text=True)
+    return json.loads(raw)
+
+
+def parse_modes(mon: dict) -> dict[str, list[str]]:
+    grouped: dict[str, list[str]] = {}
+    for m in mon.get("availableModes") or []:
+        match = re.match(r"^(\d+x\d+)@([0-9.]+)Hz$", m.strip())
+        if match:
+            res, hz = match.group(1), match.group(2)
+            grouped.setdefault(res, [])
+            if hz not in grouped[res]:
+                grouped[res].append(hz)
+
+    cur_res = f"{mon.get('width', 1920)}x{mon.get('height', 1080)}"
+    cur_hz = f"{float(mon.get('refreshRate', 60.0)):.2f}"
+    grouped.setdefault(cur_res, [])
+    if cur_hz not in grouped[cur_res]:
+        grouped[cur_res].append(cur_hz)
+
+    def res_key(r: str) -> tuple[int, int]:
+        w, h = r.split("x", 1)
+        return (int(w) * int(h), int(w))
+
+    sorted_grouped: dict[str, list[str]] = {}
+    for r in sorted(grouped.keys(), key=res_key, reverse=True):
+        sorted_grouped[r] = sorted(grouped[r], key=lambda v: float(v), reverse=True)
+    return sorted_grouped
+
+
+def save_monitors_lua(monitors: list[dict], overrides: dict[str, tuple[str, str, str]]) -> None:
+    os.makedirs(os.path.dirname(MONITORS_LUA), exist_ok=True)
+    lines = ["return {"]
+    for m in monitors:
+        name = m["name"]
+        if name in overrides:
+            res, hz, scale = overrides[name]
+            mode = f"{res}@{hz}"
+        else:
+            mode = f"{m.get('width', 1920)}x{m.get('height', 1080)}@{float(m.get('refreshRate', 60.0)):.2f}"
+            scale = str(m.get("scale", 1))
+        pos = f"{m.get('x', 0)}x{m.get('y', 0)}"
+        lines.append(
+            f'    {{ name = "{name}", mode = "{mode}", position = "{pos}", scale = {scale} }},'
+        )
+    lines.append("}")
+    with open(MONITORS_LUA, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+
+
+class DisplaySettingsWindow(Gtk.Window):
+    def __init__(self) -> None:
+        GLib.set_prgname("display-settings")
+        GLib.set_application_name("display-settings")
+        super().__init__(title="Display Settings")
+        self.set_name("display-settings")
+        self.set_wmclass("display-settings", "display-settings")
+        self.set_decorated(False)
+        self.set_resizable(False)
+        self.set_default_size(340, -1)
+        self.set_app_paintable(True)
+
+        screen = self.get_screen()
+        visual = screen.get_rgba_visual()
+        if visual is not None:
+            self.set_visual(visual)
+
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+
+        self._monitors = get_monitors()
+        self._modes_by_name = {m["name"]: parse_modes(m) for m in self._monitors}
+        self._updating = False
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        root.set_name("ds-root")
+        self.add(root)
+
+        title = Gtk.Label(label="Display Settings")
+        title.set_name("ds-title")
+        title.set_xalign(0.0)
+        root.pack_start(title, False, False, 0)
+
+        grid = Gtk.Grid(column_spacing=12, row_spacing=8)
+        root.pack_start(grid, False, False, 0)
+
+        self.mon_combo = self._add_row(grid, 0, "Display")
+        self.res_combo = self._add_row(grid, 1, "Resolution")
+        self.hz_combo = self._add_row(grid, 2, "Refresh Rate")
+        self.scale_combo = self._add_row(grid, 3, "Scale")
+
+        for s_val in ("1.0", "1.25", "1.5", "2.0"):
+            self.scale_combo.append(s_val, f"{s_val}x")
+
+        for m in self._monitors:
+            self.mon_combo.append(m["name"], m["name"])
+
+        self.mon_combo.connect("changed", self._on_monitor_changed)
+        self.res_combo.connect("changed", self._on_res_changed)
+
+        self.status_lbl = Gtk.Label(label="")
+        self.status_lbl.set_name("ds-status")
+        self.status_lbl.set_xalign(0.0)
+        root.pack_start(self.status_lbl, False, False, 0)
+
+        btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        close_btn = Gtk.Button(label="Close")
+        close_btn.get_style_context().add_class("ds-btn")
+        close_btn.get_style_context().add_class("secondary")
+        close_btn.connect("clicked", lambda *_: Gtk.main_quit())
+
+        apply_btn = Gtk.Button(label="Apply")
+        apply_btn.get_style_context().add_class("ds-btn")
+        apply_btn.connect("clicked", self._on_apply_clicked)
+
+        btn_row.pack_start(close_btn, True, True, 0)
+        btn_row.pack_start(apply_btn, True, True, 0)
+        root.pack_start(btn_row, False, False, 0)
+
+        self.connect("key-press-event", self._on_key_press)
+        self.connect("destroy", lambda *_: Gtk.main_quit())
+
+        if self._monitors:
+            self.mon_combo.set_active(0)
+        self.show_all()
+
+    def _add_row(self, grid: Gtk.Grid, row_idx: int, text: str) -> Gtk.ComboBoxText:
+        lbl = Gtk.Label(label=text)
+        lbl.get_style_context().add_class("ds-label")
+        lbl.set_xalign(0.0)
+        combo = Gtk.ComboBoxText()
+        combo.set_hexpand(True)
+        grid.attach(lbl, 0, row_idx, 1, 1)
+        grid.attach(combo, 1, row_idx, 1, 1)
+        return combo
+
+    def _current_monitor(self) -> dict | None:
+        name = self.mon_combo.get_active_id()
+        for m in self._monitors:
+            if m["name"] == name:
+                return m
+        return None
+
+    def _on_monitor_changed(self, _combo: Gtk.ComboBoxText) -> None:
+        mon = self._current_monitor()
+        if not mon:
+            return
+        self._updating = True
+        self.res_combo.remove_all()
+        modes = self._modes_by_name.get(mon["name"], {})
+        cur_res = f"{mon.get('width')}x{mon.get('height')}"
+        active_idx = 0
+        for idx, res in enumerate(modes.keys()):
+            self.res_combo.append(res, res)
+            if res == cur_res:
+                active_idx = idx
+        self.res_combo.set_active(active_idx)
+
+        cur_scale = str(mon.get("scale", 1))
+        if cur_scale == "1":
+            cur_scale = "1.0"
+        elif cur_scale == "2":
+            cur_scale = "2.0"
+        if not self.scale_combo.set_active_id(cur_scale):
+            self.scale_combo.set_active_id("1.0")
+        self._updating = False
+        self._populate_rates()
+
+    def _on_res_changed(self, _combo: Gtk.ComboBoxText) -> None:
+        if not self._updating:
+            self._populate_rates()
+
+    def _populate_rates(self) -> None:
+        mon = self._current_monitor()
+        res = self.res_combo.get_active_id()
+        if not mon or not res:
+            return
+        rates = self._modes_by_name.get(mon["name"], {}).get(res, ["60.00"])
+        self.hz_combo.remove_all()
+        cur_hz = float(mon.get("refreshRate", 60.0))
+        best_idx = 0
+        best_diff = 9999.0
+        for idx, hz in enumerate(rates):
+            self.hz_combo.append(hz, f"{float(hz):.0f} Hz ({hz})" if "." in hz else f"{hz} Hz")
+            diff = abs(float(hz) - cur_hz)
+            if diff < best_diff:
+                best_diff = diff
+                best_idx = idx
+        self.hz_combo.set_active(best_idx)
+
+    def _on_apply_clicked(self, _btn: Gtk.Button) -> None:
+        mon = self._current_monitor()
+        res = self.res_combo.get_active_id()
+        hz = self.hz_combo.get_active_id()
+        scale = self.scale_combo.get_active_id() or "1.0"
+        if not (mon and res and hz):
+            return
+        name = mon["name"]
+        pos = f"{mon.get('x', 0)}x{mon.get('y', 0)}"
+        rule = f"{name},{res}@{hz},{pos},{scale}"
+        subprocess.run(["hyprctl", "keyword", "monitor", rule], check=False)
+        save_monitors_lua(self._monitors, {name: (res, hz, scale)})
+        self.status_lbl.set_text(f"Applied & saved: {res} @ {hz}Hz ({scale}x)")
+
+    def _on_key_press(self, _win, event: Gdk.EventKey) -> bool:
+        if event.keyval == Gdk.KEY_Escape:
+            Gtk.main_quit()
+            return True
+        return False
+
+
+def main() -> int:
+    if toggle_existing():
+        return 0
+
+    with open(PID_PATH, "w", encoding="utf-8") as fh:
+        fh.write(str(os.getpid()))
+
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    DisplaySettingsWindow()
+    try:
+        Gtk.main()
+        return 0
+    finally:
+        try:
+            if os.path.exists(PID_PATH):
+                with open(PID_PATH, "r", encoding="utf-8") as fh:
+                    if fh.read().strip() == str(os.getpid()):
+                        os.remove(PID_PATH)
+        except OSError:
+            pass
+
+
+if __name__ == "__main__":
+    sys.exit(main())

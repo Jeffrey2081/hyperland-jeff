@@ -33,7 +33,7 @@ The desktop is built with native Wayland components styled in OneDark/Nordic col
 | **grim + slurp + satty** | Interactive region capture with instant on-screen annotation |
 | **wl-clipboard + cliphist** | Persistent clipboard history accessible via Super+V |
 | **SwayNC** | Frosted Control Center drawer (`Super + N`) with Wi-Fi, Bluetooth, DND, Displays, and sliders |
-| **nwg-displays** | Visual display manager (`Super + P`) persisting monitor and workspace rules across reboots |
+| **Display Settings** | Frosted GTK3 dropdown tool (`Super + P` / `/usr/local/bin/display-settings`) persisting resolution, refresh rate, and scale in `monitors.lua` |
 | **Hyprlock + Hypridle** | Hardware-accelerated lock screen with auto-dimming and DPMS sleep |
 | **Hyprexpo / Rofi Overview** | Mission Control workspace window grid (`Super + Tab`) |
 | **Hyprland Special Workspaces** | Floating scratchpads for terminal (`Super + Grave`) and `btop` (`Super + Shift + B`) |
@@ -178,7 +178,7 @@ In `agy`, type `/arch-troubleshooter` or describe an issue to diagnose and repai
 | **Super + X** / **Super + Return** | Open Alacritty terminal (frosted translucent) |
 | **Super + Alt + C** | Launch Visual Studio Code (`code`) |
 | **Super + E** | Open Thunar file manager |
-| **Super + P** | Open visual display settings (`nwg-displays`) |
+| **Super + P** | Open frosted Display Settings (`display-settings`) |
 | **Super + R** | Application launcher (`rofi -show drun`) |
 | **Super + Tab** | Mission Control workspace overview (`hyprexpo` / `rofi -show window`) |
 | **Super + Grave** | Toggle floating terminal scratchpad (`special:terminal`) |
