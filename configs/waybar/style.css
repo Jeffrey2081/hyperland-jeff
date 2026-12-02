@@ -36,6 +36,7 @@ tooltip label {
 #custom-arch,
 #clock,
 #custom-notification,
+#custom-timemachine,
 #custom-vm_status,
 #workspaces,
 #wireplumber,
@@ -56,6 +57,7 @@ tooltip label {
 #custom-arch:hover,
 #clock:hover,
 #custom-notification:hover,
+#custom-timemachine:hover,
 #custom-vm_status:hover,
 #wireplumber:hover,
 #memory:hover,
@@ -83,6 +85,12 @@ tooltip label {
 /* Notifications */
 #custom-notification {
     color: #e5c07b;
+    padding: 2px 7px;
+}
+
+/* Btrfs Time-Machine */
+#custom-timemachine {
+    color: #56b6c2;
     padding: 2px 7px;
 }
 

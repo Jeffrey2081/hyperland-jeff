@@ -342,6 +342,8 @@ sed -i 's/^TIMELINE_LIMIT_DAILY=.*/TIMELINE_LIMIT_DAILY="7"/' /etc/snapper/confi
 sed -i 's/^TIMELINE_LIMIT_WEEKLY=.*/TIMELINE_LIMIT_WEEKLY="2"/' /etc/snapper/configs/root
 sed -i 's/^TIMELINE_LIMIT_MONTHLY=.*/TIMELINE_LIMIT_MONTHLY="0"/' /etc/snapper/configs/root
 sed -i 's/^TIMELINE_LIMIT_YEARLY=.*/TIMELINE_LIMIT_YEARLY="0"/' /etc/snapper/configs/root
+sed -i "s/^ALLOW_USERS=.*/ALLOW_USERS=\"${SYS_USER}\"/" /etc/snapper/configs/root
+sed -i 's/^SYNC_ACL=.*/SYNC_ACL="yes"/' /etc/snapper/configs/root
 
 # 10. Configure and Install GRUB UEFI
 echo "-> Installing and configuring GRUB bootloader..."
@@ -468,6 +470,8 @@ install -m 755 "${STAGE_DIR}/scripts/windows-vm" /usr/local/bin/windows-vm
 install -m 755 "${STAGE_DIR}/scripts/bing-wallpaper" /usr/local/bin/bing-wallpaper
 install -m 755 "${STAGE_DIR}/scripts/powermenu" /usr/local/bin/powermenu
 install -m 755 "${STAGE_DIR}/scripts/volume-popup" /usr/local/bin/volume-popup
+install -m 755 "${STAGE_DIR}/scripts/time-machine" /usr/local/bin/time-machine
+install -m 755 "${STAGE_DIR}/scripts/desktop-xray" /usr/local/bin/desktop-xray
 install -m 644 "${STAGE_DIR}/assets/windows-vm.desktop" /usr/share/applications/windows-vm.desktop
 install -m 644 "${STAGE_DIR}/assets/windows-vm-install.desktop" /usr/share/applications/windows-vm-install.desktop
 

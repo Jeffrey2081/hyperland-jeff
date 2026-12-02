@@ -84,8 +84,43 @@ if ! grep -q "^ParallelDownloads" /etc/pacman.conf; then
 fi
 
 # 6. Install Prerequisites on Live ISO
-echo "-> Installing installer prerequisites (git, dialog, pciutils, reflector)..."
-pacman -Sy --needed --noconfirm git dialog pciutils reflector
+echo "-> Installing installer prerequisites (git, gum, pciutils, reflector)..."
+pacman -Sy --needed --noconfirm git gum pciutils reflector || \
+    pacman -Sy --needed --noconfirm git dialog pciutils reflector
+
+# Sleek dark Nordic palette fallback for dialog
+cat << 'EOF' > /tmp/nord-dialogrc
+use_shadow = OFF
+use_colors = ON
+screen_color = (WHITE,BLACK,OFF)
+dialog_color = (WHITE,BLACK,OFF)
+title_color = (CYAN,BLACK,ON)
+border_color = (CYAN,BLACK,OFF)
+border2_color = (BLACK,BLACK,ON)
+button_active_color = (BLACK,CYAN,ON)
+button_inactive_color = (WHITE,BLACK,OFF)
+button_key_active_color = (BLACK,CYAN,ON)
+button_key_inactive_color = (CYAN,BLACK,OFF)
+button_label_active_color = (BLACK,CYAN,ON)
+button_label_inactive_color = (WHITE,BLACK,OFF)
+inputbox_color = (WHITE,BLACK,OFF)
+inputbox_border_color = (CYAN,BLACK,OFF)
+inputbox_border2_color = (BLACK,BLACK,ON)
+menubox_color = (WHITE,BLACK,OFF)
+menubox_border_color = (CYAN,BLACK,OFF)
+menubox_border2_color = (BLACK,BLACK,ON)
+item_color = (WHITE,BLACK,OFF)
+item_selected_color = (BLACK,CYAN,ON)
+tag_color = (CYAN,BLACK,ON)
+tag_selected_color = (BLACK,CYAN,ON)
+tag_key_color = (CYAN,BLACK,ON)
+tag_key_selected_color = (BLACK,CYAN,ON)
+check_color = (WHITE,BLACK,OFF)
+check_selected_color = (BLACK,CYAN,ON)
+uarrow_color = (CYAN,BLACK,ON)
+darrow_color = (CYAN,BLACK,ON)
+EOF
+export DIALOGRC=/tmp/nord-dialogrc
 
 # 7. Clone or Copy Repository cleanly into /tmp/arch-hyprland
 echo "-> Fetching installation codebase..."

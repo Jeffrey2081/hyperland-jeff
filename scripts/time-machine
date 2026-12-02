@@ -1,0 +1,386 @@
+#!/usr/bin/env python3
+"""Frosted Nordic Btrfs Time-Machine popup for Waybar + Snapper."""
+
+import csv
+import io
+import os
+import signal
+import subprocess
+import sys
+import threading
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GLib, Gtk
+
+PID_PATH = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "time-machine.pid")
+
+CSS = b"""
+window#time-machine {
+    background-color: rgba(30, 34, 42, 0.90);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px;
+    color: #d8dee9;
+}
+
+#tm-root {
+    padding: 14px 16px;
+}
+
+#tm-header {
+    color: #eceff4;
+    font-family: "FiraCode Nerd Font Mono", "JetBrainsMono Nerd Font Mono", sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+#tm-meta {
+    color: #61afef;
+    font-family: "FiraCode Nerd Font Mono", "JetBrainsMono Nerd Font Mono", sans-serif;
+    font-size: 11px;
+    margin-top: 2px;
+}
+
+#tm-desc {
+    color: #d8dee9;
+    font-family: "FiraCode Nerd Font Mono", "JetBrainsMono Nerd Font Mono", sans-serif;
+    font-size: 11px;
+}
+
+scale#tm-slider trough {
+    min-height: 6px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+scale#tm-slider highlight {
+    min-height: 6px;
+    border-radius: 999px;
+    background-color: #61afef;
+}
+
+scale#tm-slider slider {
+    min-width: 15px;
+    min-height: 15px;
+    margin: -5px 0;
+    border-radius: 999px;
+    background-color: #eceff4;
+    border: none;
+    box-shadow: none;
+}
+
+#tm-diff-box {
+    background-color: rgba(20, 24, 30, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    padding: 8px 10px;
+}
+
+#tm-diff-label {
+    color: #abb2bf;
+    font-family: "FiraCode Nerd Font Mono", "JetBrainsMono Nerd Font Mono", monospace;
+    font-size: 10px;
+}
+
+button.tm-btn {
+    background: rgba(97, 175, 239, 0.16);
+    color: #61afef;
+    border: 1px solid rgba(97, 175, 239, 0.35);
+    border-radius: 9px;
+    padding: 6px 10px;
+    font-family: "FiraCode Nerd Font Mono", "JetBrainsMono Nerd Font Mono", sans-serif;
+    font-size: 11px;
+    font-weight: 600;
+    box-shadow: none;
+}
+
+button.tm-btn:hover {
+    background: rgba(97, 175, 239, 0.28);
+}
+
+button.tm-btn.danger {
+    background: rgba(224, 108, 117, 0.16);
+    color: #e06c75;
+    border-color: rgba(224, 108, 117, 0.35);
+}
+
+button.tm-btn.danger:hover {
+    background: rgba(224, 108, 117, 0.28);
+}
+"""
+
+
+def toggle_existing() -> bool:
+    if not os.path.exists(PID_PATH):
+        return False
+    try:
+        with open(PID_PATH, "r", encoding="utf-8") as fh:
+            old_pid = int(fh.read().strip())
+        if old_pid != os.getpid():
+            os.kill(old_pid, signal.SIGTERM)
+            try:
+                os.remove(PID_PATH)
+            except FileNotFoundError:
+                pass
+            return True
+    except (ValueError, ProcessLookupError, PermissionError, OSError):
+        try:
+            os.remove(PID_PATH)
+        except FileNotFoundError:
+            pass
+    return False
+
+
+def fetch_snapshots() -> tuple[list[dict], str]:
+    cmds = [
+        ["snapper", "--csvout", "-c", "root", "list"],
+        ["sudo", "-n", "snapper", "--csvout", "-c", "root", "list"],
+    ]
+    raw = ""
+    err = ""
+    for cmd in cmds:
+        res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if res.returncode == 0 and res.stdout.strip():
+            raw = res.stdout
+            break
+        err = (res.stderr or res.stdout or "").strip()
+
+    if not raw:
+        return [], err or "No Snapper snapshots available."
+
+    reader = csv.DictReader(io.StringIO(raw))
+    snaps = []
+    for row in reader:
+        num = (row.get("number") or "").strip()
+        if not num.isdigit() or num == "0":
+            continue
+        snaps.append({
+            "id": num,
+            "type": (row.get("type") or "single").strip(),
+            "date": (row.get("date") or "").strip(),
+            "desc": (row.get("description") or "No description").strip() or "No description",
+        })
+    return snaps, ""
+
+
+def fetch_diff_summary(snap_id: str) -> str:
+    for prefix in ([], ["sudo", "-n"]):
+        res = subprocess.run(
+            prefix + ["snapper", "-c", "root", "status", f"{snap_id}..0"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode == 0:
+            lines = [ln for ln in res.stdout.splitlines() if ln.strip()][:8]
+            return "\n".join(lines) if lines else "No file changes between snapshot and current state."
+    return "Diff summary unavailable (run as authorized snapper user)."
+
+
+class TimeMachinePopup(Gtk.Window):
+    def __init__(self) -> None:
+        GLib.set_prgname("time-machine")
+        GLib.set_application_name("time-machine")
+        super().__init__(title="Btrfs Time-Machine")
+        self.set_name("time-machine")
+        self.set_wmclass("time-machine", "time-machine")
+        self.set_decorated(False)
+        self.set_resizable(False)
+        self.set_default_size(360, -1)
+        self.set_app_paintable(True)
+
+        screen = self.get_screen()
+        visual = screen.get_rgba_visual()
+        if visual is not None:
+            self.set_visual(visual)
+
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+
+        self._seen_focus = False
+        self._snaps: list[dict] = []
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        root.set_name("tm-root")
+        self.add(root)
+
+        hdr = Gtk.Label(label="Btrfs Time-Machine (Snapper)")
+        hdr.set_name("tm-header")
+        hdr.set_xalign(0.0)
+        root.pack_start(hdr, False, False, 0)
+
+        self.meta_lbl = Gtk.Label()
+        self.meta_lbl.set_name("tm-meta")
+        self.meta_lbl.set_xalign(0.0)
+        root.pack_start(self.meta_lbl, False, False, 0)
+
+        self.desc_lbl = Gtk.Label()
+        self.desc_lbl.set_name("tm-desc")
+        self.desc_lbl.set_xalign(0.0)
+        self.desc_lbl.set_line_wrap(True)
+        root.pack_start(self.desc_lbl, False, False, 0)
+
+        self.scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 1, 1)
+        self.scale.set_name("tm-slider")
+        self.scale.set_draw_value(False)
+        self.scale.connect("value-changed", self._on_slider_changed)
+        root.pack_start(self.scale, False, False, 0)
+
+        diff_frame = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        diff_frame.set_name("tm-diff-box")
+        self.diff_lbl = Gtk.Label(label="Loading snapshots...")
+        self.diff_lbl.set_name("tm-diff-label")
+        self.diff_lbl.set_xalign(0.0)
+        self.diff_lbl.set_yalign(0.0)
+        self.diff_lbl.set_line_wrap(True)
+        diff_frame.pack_start(self.diff_lbl, False, False, 0)
+        root.pack_start(diff_frame, False, False, 0)
+
+        btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.create_btn = Gtk.Button(label="Create Snapshot Now")
+        self.create_btn.get_style_context().add_class("tm-btn")
+        self.create_btn.connect("clicked", self._on_create_clicked)
+
+        self.rollback_btn = Gtk.Button(label="Rollback & Reboot")
+        self.rollback_btn.get_style_context().add_class("tm-btn")
+        self.rollback_btn.get_style_context().add_class("danger")
+        self.rollback_btn.connect("clicked", self._on_rollback_clicked)
+
+        btn_row.pack_start(self.create_btn, True, True, 0)
+        btn_row.pack_start(self.rollback_btn, True, True, 0)
+        root.pack_start(btn_row, False, False, 0)
+
+        self.connect("key-press-event", self._on_key_press)
+        self.connect("focus-in-event", self._on_focus_in)
+        self.connect("focus-out-event", self._on_focus_out)
+        self.connect("destroy", lambda *_: Gtk.main_quit())
+
+        self._reload_snapshots()
+        self.show_all()
+
+    def _reload_snapshots(self) -> None:
+        snaps, err = fetch_snapshots()
+        self._snaps = snaps
+        if not snaps:
+            self.scale.set_sensitive(False)
+            self.rollback_btn.set_sensitive(False)
+            self.meta_lbl.set_text("No snapshots available")
+            self.desc_lbl.set_text(err or "Create a snapshot to initialize timeline history.")
+            self.diff_lbl.set_text("No Snapper snapshot history found yet.")
+            return
+
+        self.scale.set_sensitive(True)
+        self.rollback_btn.set_sensitive(True)
+        max_idx = max(1, len(snaps) - 1)
+        self.scale.set_range(0, max_idx)
+        self.scale.set_sensitive(len(snaps) > 1)
+        self.scale.set_value(len(snaps) - 1)
+        self._update_selected(len(snaps) - 1)
+
+    def _update_selected(self, idx: int) -> None:
+        if not self._snaps or idx < 0 or idx >= len(self._snaps):
+            return
+        snap = self._snaps[idx]
+        self.meta_lbl.set_text(f"Snapshot #{snap['id']} · {snap['type']} · {snap['date']}")
+        self.desc_lbl.set_text(snap["desc"])
+        self.diff_lbl.set_text(fetch_diff_summary(snap["id"]))
+
+    def _on_slider_changed(self, scale: Gtk.Scale) -> None:
+        if not self._snaps:
+            return
+        idx = int(round(scale.get_value()))
+        idx = max(0, min(len(self._snaps) - 1, idx))
+        self._update_selected(idx)
+
+    def _on_create_clicked(self, _btn: Gtk.Button) -> None:
+        self.create_btn.set_sensitive(False)
+        self.create_btn.set_label("Creating...")
+
+        def _worker():
+            subprocess.run(
+                ["pkexec", "snapper", "-c", "root", "create", "-d", "Manual Time-Machine"],
+                check=False,
+            )
+            GLib.idle_add(self._finish_create)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _finish_create(self) -> bool:
+        self.create_btn.set_label("Create Snapshot Now")
+        self.create_btn.set_sensitive(True)
+        self._reload_snapshots()
+        return False
+
+    def _on_rollback_clicked(self, _btn: Gtk.Button) -> None:
+        if not self._snaps:
+            return
+        idx = max(0, min(len(self._snaps) - 1, int(round(self.scale.get_value()))))
+        snap_id = self._snaps[idx]["id"]
+
+        dlg = Gtk.MessageDialog(
+            transient_for=self,
+            flags=Gtk.DialogFlags.MODAL,
+            message_type=Gtk.MessageType.WARNING,
+            buttons=Gtk.ButtonsType.YES_NO,
+            text=f"Rollback root filesystem to snapshot #{snap_id} and reboot?",
+        )
+        dlg.format_secondary_text(
+            f"Runs: pkexec snapper --ambit classic rollback {snap_id}"
+        )
+        resp = dlg.run()
+        dlg.destroy()
+        if resp != Gtk.ResponseType.YES:
+            return
+
+        res = subprocess.run(
+            ["pkexec", "snapper", "--ambit", "classic", "rollback", snap_id],
+            check=False,
+        )
+        if res.returncode == 0:
+            subprocess.run(["systemctl", "reboot"], check=False)
+
+    def _on_key_press(self, _win, event: Gdk.EventKey) -> bool:
+        if event.keyval == Gdk.KEY_Escape:
+            Gtk.main_quit()
+            return True
+        return False
+
+    def _on_focus_in(self, *_args) -> bool:
+        self._seen_focus = True
+        return False
+
+    def _on_focus_out(self, *_args) -> bool:
+        if self._seen_focus:
+            GLib.idle_add(Gtk.main_quit)
+        return False
+
+
+def main() -> int:
+    if toggle_existing():
+        return 0
+
+    with open(PID_PATH, "w", encoding="utf-8") as fh:
+        fh.write(str(os.getpid()))
+
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    TimeMachinePopup()
+    try:
+        Gtk.main()
+        return 0
+    finally:
+        try:
+            if os.path.exists(PID_PATH):
+                with open(PID_PATH, "r", encoding="utf-8") as fh:
+                    if fh.read().strip() == str(os.getpid()):
+                        os.remove(PID_PATH)
+        except OSError:
+            pass
+
+
+if __name__ == "__main__":
+    sys.exit(main())

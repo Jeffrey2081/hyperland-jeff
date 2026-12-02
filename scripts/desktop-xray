@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+"""One-key Desktop X-Ray & Self-Healing Inspector for Hyprland."""
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+
+HOME = os.path.expanduser("~")
+CONFIG_DIR = os.path.join(HOME, ".config")
+
+
+def hypr_json(args: list[str]):
+    res = subprocess.run(["hyprctl", "-j"] + args, capture_output=True, text=True, check=False)
+    if res.returncode != 0 or not res.stdout.strip():
+        return None
+    return json.loads(res.stdout)
+
+
+def pick_coordinates() -> tuple[int, int] | None:
+    res = subprocess.run(["slurp", "-p", "-f", "%x %y"], capture_output=True, text=True, check=False)
+    if res.returncode != 0:
+        return None
+    parts = res.stdout.strip().split()
+    if len(parts) < 2:
+        return None
+    return int(float(parts[0])), int(float(parts[1]))
+
+
+def point_in_rect(x: int, y: int, at: list[int], size: list[int]) -> bool:
+    return at[0] <= x <= at[0] + size[0] and at[1] <= y <= at[1] + size[1]
+
+
+def find_target(x: int, y: int) -> dict:
+    active_ws = hypr_json(["activeworkspace"]) or {}
+    ws_id = active_ws.get("id")
+    clients = hypr_json(["clients"]) or []
+    layers_data = hypr_json(["layers"]) or {}
+
+    # Check Wayland layer surfaces (top/overlay/bottom) first if point hits top bar or active drawer
+    layer_hits = []
+    for _mon, mon_data in layers_data.items():
+        levels = mon_data.get("levels", {})
+        for lvl_name in ("3", "2", "1", "0"):
+            for layer in levels.get(lvl_name, []):
+                if point_in_rect(x, y, [layer.get("x", 0), layer.get("y", 0)], [layer.get("w", 0), layer.get("h", 0)]):
+                    ns = layer.get("namespace", "")
+                    if ns in ("waybar", "swaync-control-center", "swaync-notification-window", "rofi", "swayosd"):
+                        layer_hits.append(layer)
+
+    if layer_hits:
+        layer = layer_hits[0]
+        return {
+            "kind": "layer",
+            "class": layer.get("namespace", "layer"),
+            "title": layer.get("namespace", "Wayland Layer"),
+            "pid": layer.get("pid", 0),
+            "xwayland": False,
+            "floating": True,
+            "fullscreen": False,
+            "x": x,
+            "y": y,
+        }
+
+    # Match client windows on current workspace (or visible special workspace)
+    candidates = []
+    for c in clients:
+        c_ws = (c.get("workspace") or {}).get("id")
+        if c_ws != ws_id and not (c.get("workspace") or {}).get("name", "").startswith("special:"):
+            continue
+        if not c.get("mapped", True):
+            continue
+        at = c.get("at") or [0, 0]
+        size = c.get("size") or [0, 0]
+        if point_in_rect(x, y, at, size):
+            candidates.append(c)
+
+    if candidates:
+        candidates.sort(key=lambda c: (0 if c.get("floating") else 1, c.get("focusHistoryID", 999)))
+        c = candidates[0]
+        return {
+            "kind": "window",
+            "class": c.get("class") or c.get("initialClass") or "unknown",
+            "title": c.get("title") or "Untitled",
+            "pid": c.get("pid", 0),
+            "xwayland": bool(c.get("xwayland", False)),
+            "floating": bool(c.get("floating", False)),
+            "fullscreen": bool(c.get("fullscreen", 0)),
+            "x": x,
+            "y": y,
+        }
+
+    return {
+        "kind": "desktop",
+        "class": "Hyprland",
+        "title": f"Workspace {ws_id or 1}",
+        "pid": 0,
+        "xwayland": False,
+        "floating": False,
+        "fullscreen": False,
+        "x": x,
+        "y": y,
+    }
+
+
+def read_proc_info(pid: int) -> dict:
+    if not pid or not os.path.isdir(f"/proc/{pid}"):
+        return {"cmdline": "", "binary": "Hyprland", "environ": {}, "maps": ""}
+
+    cmdline = ""
+    binary = ""
+    try:
+        with open(f"/proc/{pid}/cmdline", "rb") as fh:
+            parts = [p.decode(errors="replace") for p in fh.read().split(b"\x00") if p]
+            cmdline = " ".join(parts)
+            binary = os.path.basename(parts[0]) if parts else ""
+    except OSError:
+        pass
+
+    env = {}
+    try:
+        with open(f"/proc/{pid}/environ", "rb") as fh:
+            for item in fh.read().split(b"\x00"):
+                if b"=" in item:
+                    k, v = item.decode(errors="replace").split("=", 1)
+                    if k in ("GTK_THEME", "QT_QPA_PLATFORMTHEME", "XCURSOR_THEME", "HYPRCURSOR_THEME", "ELECTRON_OZONE_PLATFORM_HINT"):
+                        env[k] = v
+    except OSError:
+        pass
+
+    maps = ""
+    try:
+        with open(f"/proc/{pid}/maps", "r", encoding="utf-8", errors="replace") as fh:
+            maps = fh.read(262144)
+    except OSError:
+        pass
+
+    return {"cmdline": cmdline, "binary": binary, "environ": env, "maps": maps}
+
+
+def detect_toolkit_and_config(target: dict, proc: dict) -> tuple[str, str]:
+    cls = (target.get("class") or "").lower()
+    binary = (proc.get("binary") or "").lower()
+    maps = proc.get("maps") or ""
+    cmd = (proc.get("cmdline") or "").lower()
+
+    if target.get("kind") == "desktop" or cls == "hyprland":
+        return "Hyprland Compositor (Lua)", os.path.join(CONFIG_DIR, "hypr", "hyprland.lua")
+    if "waybar" in cls or binary == "waybar":
+        return "GTK3 Layer Shell (Waybar)", os.path.join(CONFIG_DIR, "waybar", "style.css")
+    if "swaync" in cls or "swaync" in binary:
+        return "GTK3 Layer Shell (SwayNC)", os.path.join(CONFIG_DIR, "swaync", "style.css")
+    if "rofi" in cls or binary == "rofi":
+        return "Wayland Layer (Rofi)", os.path.join(CONFIG_DIR, "rofi", "config.rasi")
+    if "alacritty" in cls or "scratchpad" in cls or binary == "alacritty":
+        return "GPU Terminal (Alacritty)", os.path.join(CONFIG_DIR, "alacritty", "alacritty.toml")
+    if "chromium" in cls or "chromium" in binary or "electron" in cmd or "code" in cls or "code" in binary:
+        if "code" in cls or "code" in cmd:
+            return "Electron / Chromium", os.path.join(CONFIG_DIR, "Code - OSS", "User", "settings.json")
+        return "Chromium (Ozone Wayland)", os.path.join(CONFIG_DIR, "chromium-flags.conf")
+    if "libQt6" in maps or "qt6ct" in cls:
+        return "Qt6 (qt6ct)", os.path.join(CONFIG_DIR, "qt6ct", "qt6ct.conf")
+    if "libQt5" in maps or "qt5ct" in cls:
+        return "Qt5 (qt5ct)", os.path.join(CONFIG_DIR, "qt5ct", "qt5ct.conf")
+    if "libadwaita" in maps:
+        return "GTK4 / libadwaita", os.path.join(CONFIG_DIR, "gtk-4.0", "settings.ini")
+    if "libgtk-4" in maps:
+        return "GTK4", os.path.join(CONFIG_DIR, "gtk-4.0", "settings.ini")
+    if "libgtk-3" in maps:
+        return "GTK3", os.path.join(CONFIG_DIR, "gtk-3.0", "settings.ini")
+    if target.get("kind") == "layer":
+        return "Wayland Layer", os.path.join(CONFIG_DIR, "hypr", "hyprland.lua")
+    return "Native Wayland", os.path.join(CONFIG_DIR, "hypr", "hyprland.lua")
+
+
+def run_inspector(payload_path: str) -> int:
+    with open(payload_path, "r", encoding="utf-8") as fh:
+        info = json.load(fh)
+    try:
+        os.remove(payload_path)
+    except OSError:
+        pass
+
+    print("\033[1;34m============================================================\033[0m")
+    print("\033[1;36m  Desktop X-Ray & Self-Healing Inspector\033[0m")
+    print("\033[1;34m============================================================\033[0m")
+    print(f"  Target Kind : {info['kind']}  @ ({info['x']}, {info['y']})")
+    print(f"  Class / App : {info['class']}")
+    print(f"  Title       : {info['title']}")
+    print(f"  PID / Bin   : {info['pid']} ({info['binary']})")
+    print(f"  State       : floating={info['floating']}  fullscreen={info['fullscreen']}  xwayland={info['xwayland']}")
+    print(f"  Toolkit     : {info['toolkit']}")
+    print(f"  Config Path : {info['config_path']}")
+    print("  Theme Env   :")
+    for k, v in (info.get("env") or {}).items():
+        print(f"    - {k}={v}")
+    if not info.get("env"):
+        print("    - (default compositor environment)")
+    print("\033[1;34m------------------------------------------------------------\033[0m")
+    print("  [e] Open mapped config   [a] Diagnose with agy   [q] Close")
+    print("")
+
+    choice = input("Select action [q]: ").strip().lower()
+    if choice == "e":
+        editor = os.environ.get("EDITOR") or ("nvim" if shutil.which("nvim") else "vi")
+        subprocess.run([editor, info["config_path"]], check=False)
+    elif choice == "a":
+        agy_bin = shutil.which("agy") or os.path.join(HOME, ".local", "bin", "agy")
+        prompt = (
+            f"Inspect and fix desktop styling/behavior for {info['class']} "
+            f"(toolkit={info['toolkit']}, pid={info['pid']}, config={info['config_path']})."
+        )
+        if os.path.exists(agy_bin):
+            subprocess.run([agy_bin, prompt], check=False)
+        else:
+            print(f"agy CLI not found at {agy_bin}. Suggested prompt:\n{prompt}")
+            input("Press Enter to close...")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(add_help=True)
+    parser.add_argument("--inspect", help="Internal: inspect prepared JSON file")
+    parser.add_argument("--coords", nargs=2, type=int, metavar=("X", "Y"), help="Test mode: inspect given screen coordinates without slurp")
+    parser.add_argument("--print-only", action="store_true", help="Print JSON report to stdout without spawning Alacritty")
+    args = parser.parse_args()
+
+    if args.inspect:
+        return run_inspector(args.inspect)
+
+    if args.coords:
+        x, y = args.coords
+    else:
+        picked = pick_coordinates()
+        if picked is None:
+            return 0
+        x, y = picked
+
+    target = find_target(x, y)
+    proc = read_proc_info(target.get("pid", 0))
+    toolkit, config_path = detect_toolkit_and_config(target, proc)
+
+    report = {
+        **target,
+        "binary": proc["binary"] or target["class"],
+        "toolkit": toolkit,
+        "config_path": config_path,
+        "env": proc["environ"],
+    }
+
+    if args.print_only:
+        print(json.dumps(report, indent=2))
+        return 0
+
+    fd, tmp_path = tempfile.mkstemp(prefix="xray-", suffix=".json")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(report, fh)
+
+    subprocess.Popen(["alacritty", "--class", "xray-inspector", "-e", "/usr/local/bin/desktop-xray", "--inspect", tmp_path])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

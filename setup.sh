@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Arch Linux + Hyprland Interactive Installer (TUI Stage)
+# Arch Linux + Hyprland Interactive Installer (Nordic Gum + Dark Dialog TUI)
 
 set -euo pipefail
 
@@ -17,28 +17,133 @@ error_trap() {
 trap 'error_trap $LINENO' ERR
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
+AUTO_INSTALL="${AUTO_INSTALL:-0}"
+DIALOG_TITLE="hyperland-jeff // Arch Linux + Hyprland Installer"
 
-# Ensure dialog is available
-if ! command -v dialog >/dev/null 2>&1; then
-    echo "-> Installing dialog for TUI..."
-    pacman -Sy --noconfirm dialog
+ensure_dark_dialogrc() {
+    if [[ -n "${DIALOGRC:-}" && -f "${DIALOGRC}" ]]; then
+        return
+    fi
+    cat << 'EOF' > /tmp/nord-dialogrc
+use_shadow = OFF
+use_colors = ON
+screen_color = (WHITE,BLACK,OFF)
+dialog_color = (WHITE,BLACK,OFF)
+title_color = (CYAN,BLACK,ON)
+border_color = (CYAN,BLACK,OFF)
+border2_color = (BLACK,BLACK,ON)
+button_active_color = (BLACK,CYAN,ON)
+button_inactive_color = (WHITE,BLACK,OFF)
+button_key_active_color = (BLACK,CYAN,ON)
+button_key_inactive_color = (CYAN,BLACK,OFF)
+button_label_active_color = (BLACK,CYAN,ON)
+button_label_inactive_color = (WHITE,BLACK,OFF)
+inputbox_color = (WHITE,BLACK,OFF)
+inputbox_border_color = (CYAN,BLACK,OFF)
+inputbox_border2_color = (BLACK,BLACK,ON)
+menubox_color = (WHITE,BLACK,OFF)
+menubox_border_color = (CYAN,BLACK,OFF)
+menubox_border2_color = (BLACK,BLACK,ON)
+item_color = (WHITE,BLACK,OFF)
+item_selected_color = (BLACK,CYAN,ON)
+tag_color = (CYAN,BLACK,ON)
+tag_selected_color = (BLACK,CYAN,ON)
+tag_key_color = (CYAN,BLACK,ON)
+tag_key_selected_color = (BLACK,CYAN,ON)
+check_color = (WHITE,BLACK,OFF)
+check_selected_color = (BLACK,CYAN,ON)
+uarrow_color = (CYAN,BLACK,ON)
+darrow_color = (CYAN,BLACK,ON)
+EOF
+    export DIALOGRC=/tmp/nord-dialogrc
+}
+
+USE_GUM="false"
+if [[ "$AUTO_INSTALL" != "1" ]]; then
+    ensure_dark_dialogrc
+    if ! command -v gum >/dev/null 2>&1; then
+        pacman -Sy --needed --noconfirm gum >/dev/null 2>&1 || true
+    fi
+    if command -v gum >/dev/null 2>&1; then
+        USE_GUM="true"
+    elif ! command -v dialog >/dev/null 2>&1; then
+        echo "-> Installing dialog fallback for TUI..."
+        pacman -Sy --noconfirm dialog
+    fi
 fi
 
-DIALOG_TITLE="Arch Linux + Hyprland OneDark Installer"
+render_banner() {
+    clear >/dev/tty 2>/dev/null || true
+    if [[ "$USE_GUM" == "true" ]]; then
+        gum style \
+            --border rounded \
+            --border-foreground "#61afef" \
+            --foreground "#eceff4" \
+            --padding "1 3" \
+            --bold \
+            "hyperland-jeff // Arch Linux + Hyprland Workstation Installer" >/dev/tty
+        echo "" >/dev/tty
+    fi
+}
+
+tui_input() {
+    local prompt="$1"
+    local default_val="${2:-}"
+    local val=""
+    if [[ "$USE_GUM" == "true" ]]; then
+        val=$(gum input \
+            --prompt "${prompt} " \
+            --prompt.foreground "#61afef" \
+            --cursor.foreground "#61afef" \
+            --value "$default_val" \
+            --placeholder "$default_val" \
+            </dev/tty 2>/dev/tty)
+    else
+        val=$(dialog --clear --title "$DIALOG_TITLE" \
+            --inputbox "$prompt" 10 55 "$default_val" \
+            2>&1 >/dev/tty </dev/tty)
+    fi
+    [[ -z "$val" ]] && val="$default_val"
+    printf '%s' "$val"
+}
+
+tui_password() {
+    local prompt="$1"
+    if [[ "$USE_GUM" == "true" ]]; then
+        gum input \
+            --password \
+            --prompt "${prompt} " \
+            --prompt.foreground "#61afef" \
+            --cursor.foreground "#61afef" \
+            --placeholder "Enter password..." \
+            </dev/tty 2>/dev/tty
+    else
+        dialog --clear --title "$DIALOG_TITLE" \
+            --insecure --passwordbox "$prompt" 10 55 \
+            2>&1 >/dev/tty </dev/tty
+    fi
+}
+
+run_stage() {
+    local title="$1"
+    shift
+    if [[ "$USE_GUM" == "true" && "$AUTO_INSTALL" != "1" ]]; then
+        gum spin --spinner dot --spinner.foreground "#61afef" --show-output --title "$title" -- "$@" </dev/tty
+    else
+        echo "-> $title"
+        "$@"
+    fi
+}
 
 # 1. Optimize Mirrors via Reflector
 echo "-> Optimizing package mirrorlist via Reflector..."
 reflector --latest 15 --protocol https --sort rate --save /etc/pacman.d/mirrorlist 2>/dev/null || true
 
-# Check for non-interactive / automated mode (used for test harnesses and unattended setups)
-AUTO_INSTALL="${AUTO_INSTALL:-0}"
-
 if [[ "$AUTO_INSTALL" == "1" ]]; then
     echo "=== Running in Automated / Non-Interactive Mode ==="
     TARGET_DISK="${TARGET_DISK:-/dev/vda}"
     if [[ ! -b "$TARGET_DISK" ]]; then
-        # Auto-detect first non-loop disk
-        TARGET_DISK=$(lsblk -d -p -n -l -o NAME | grep -v "loop" | grep -v "airootfs" | head -n 1)
+        TARGET_DISK=$(lsblk -dnpo NAME,TYPE | awk '$2=="disk" && $1 !~ /^\/dev\/(loop|fd|sr|zram)/ {print $1; exit}')
     fi
     STORAGE_TYPE="${STORAGE_TYPE:-SSD}"
     SYS_HOSTNAME="${SYS_HOSTNAME:-arch-workstation}"
@@ -49,136 +154,219 @@ if [[ "$AUTO_INSTALL" == "1" ]]; then
     SYS_ROOT_PASS="${SYS_ROOT_PASS:-archlinux}"
     INSTALL_WINDOWS_VM="${INSTALL_WINDOWS_VM:-no}"
 else
-    # 2. Disk Selection Prompt
-    AVAILABLE_DISKS=()
+    render_banner
+
+    # 2. Direct Enter-to-Select Physical Drive Picker
+    DRIVE_ITEMS=()
+    DIALOG_DRIVES=()
     while IFS= read -r line; do
-        disk_name=$(echo "$line" | awk '{print $1}')
-        disk_info=$(echo "$line" | awk '{$1=""; print $0}' | sed 's/^ *//')
-        AVAILABLE_DISKS+=("$disk_name" "$disk_info")
-    done < <(lsblk -d -p -n -l -o NAME,SIZE,MODEL,TYPE | awk '$NF=="disk" && $1 !~ /^\/dev\/(loop|fd|sr|zram)/ { $NF=""; sub(/[[:space:]]+$/, ""); print }')
+        disk_name=$(awk '{print $1}' <<< "$line")
+        disk_size=$(awk '{print $2}' <<< "$line")
+        disk_model=$(awk '{$1=""; $2=""; $NF=""; sub(/^ +| +$/, ""); print}' <<< "$line")
+        desc="${disk_size}${disk_model:+ · ${disk_model}}"
+        DRIVE_ITEMS+=("${disk_name}  (${desc})")
+        DIALOG_DRIVES+=("$disk_name" "$desc")
+    done < <(lsblk -dnpo NAME,SIZE,MODEL,TYPE | awk '$NF=="disk" && $1 !~ /^\/dev\/(loop|fd|sr|zram)/')
 
-    if [ ${#AVAILABLE_DISKS[@]} -eq 0 ]; then
-        dialog --title "$DIALOG_TITLE" --msgbox "Error: No candidate installation disks found." 8 50 </dev/tty >/dev/tty
+    if [[ ${#DRIVE_ITEMS[@]} -eq 0 ]]; then
+        if [[ "$USE_GUM" == "true" ]]; then
+            gum style --foreground "#e06c75" --bold "Error: No valid physical installation disks detected." >/dev/tty
+        else
+            dialog --title "$DIALOG_TITLE" --msgbox "Error: No candidate installation disks found." 8 55 </dev/tty >/dev/tty
+        fi
         exit 1
     fi
 
-    TARGET_DISK=$(dialog --clear --title "$DIALOG_TITLE" \
-        --menu "Select target drive for Arch Linux installation:\nWARNING: ALL DATA ON THIS DRIVE WILL BE PERMANENTLY ERASED!" \
-        15 65 6 "${AVAILABLE_DISKS[@]}" 2>&1 >/dev/tty </dev/tty)
+    if [[ "$USE_GUM" == "true" ]]; then
+        gum style --foreground "#abb2bf" "Select target installation drive (Enter selects immediately):" >/dev/tty
+        SELECTED_DISK_ENTRY=$(gum choose \
+            --cursor.foreground "#61afef" \
+            --selected.foreground "#61afef" \
+            --item.foreground "#d8dee9" \
+            "${DRIVE_ITEMS[@]}" \
+            </dev/tty 2>/dev/tty)
+        TARGET_DISK=$(awk '{print $1}' <<< "$SELECTED_DISK_ENTRY")
+    else
+        TARGET_DISK=$(dialog --clear --title "$DIALOG_TITLE" \
+            --menu "Select target drive for Arch Linux installation (Enter selects immediately):" \
+            15 68 6 "${DIALOG_DRIVES[@]}" 2>&1 >/dev/tty </dev/tty)
+        SELECTED_DISK_ENTRY="$TARGET_DISK"
+    fi
 
-    if [ -z "$TARGET_DISK" ]; then
-        echo "Disk selection cancelled by user."
+    if [[ -z "$TARGET_DISK" || ! -b "$TARGET_DISK" ]]; then
+        echo "Disk selection cancelled or invalid target drive."
         exit 1
     fi
 
-    # Explicit Destructive Wipe Confirmation
-    CONFIRM_PROMPT=$(dialog --clear --title "CRITICAL: DESTRUCTIVE ACTION CONFIRMATION" \
-        --inputbox "To confirm wiping $TARGET_DISK, type the exact disk path below:\n(e.g. $TARGET_DISK)" \
-        12 60 2>&1 >/dev/tty </dev/tty)
+    # Destructive Wipe Confirmation naming exact selected disk
+    if [[ "$USE_GUM" == "true" ]]; then
+        if ! gum confirm \
+            --prompt.foreground "#e06c75" \
+            --selected.background "#e06c75" \
+            --selected.foreground "#1e222a" \
+            --affirmative "Wipe & Install" \
+            --negative "Abort" \
+            "PERMANENTLY ERASE ALL DATA ON ${SELECTED_DISK_ENTRY}?" \
+            </dev/tty 2>/dev/tty; then
+            echo "Installation aborted by user at disk confirmation."
+            exit 1
+        fi
+    else
+        if ! dialog --clear --title "CONFIRM DISK WIPE" \
+            --yesno "PERMANENTLY ERASE ALL DATA ON ${SELECTED_DISK_ENTRY}?" 9 62 </dev/tty >/dev/tty; then
+            echo "Installation aborted by user at disk confirmation."
+            exit 1
+        fi
+    fi
 
-    if [ "$CONFIRM_PROMPT" != "$TARGET_DISK" ]; then
-        dialog --title "$DIALOG_TITLE" --msgbox "Confirmation path mismatch ($CONFIRM_PROMPT != $TARGET_DISK).\nInstallation aborted." 8 60 </dev/tty >/dev/tty
+    # 3. Storage Media Type
+    if [[ "$USE_GUM" == "true" ]]; then
+        gum style --foreground "#abb2bf" "Select storage media optimization:" >/dev/tty
+        MEDIA_CHOICE=$(gum choose \
+            --cursor.foreground "#61afef" \
+            --selected.foreground "#61afef" \
+            "SSD  (Solid State / NVMe: discard=async + fstrim)" \
+            "HDD  (Mechanical Disk: CoW compression, no discard)" \
+            </dev/tty 2>/dev/tty)
+        STORAGE_TYPE=$(awk '{print $1}' <<< "$MEDIA_CHOICE")
+    else
+        STORAGE_TYPE=$(dialog --clear --title "$DIALOG_TITLE" \
+            --menu "Select disk storage media type:" 12 64 2 \
+            "SSD" "Solid State Drive / NVMe (discard=async + fstrim)" \
+            "HDD" "Mechanical Hard Disk Drive (no discard)" \
+            2>&1 >/dev/tty </dev/tty)
+    fi
+    [[ "$STORAGE_TYPE" != "HDD" ]] && STORAGE_TYPE="SSD"
+
+    # 4. Hostname
+    SYS_HOSTNAME=$(tui_input "Hostname:" "arch-workstation")
+
+    # 5. Live Fuzzy-Searchable Timezone Picker
+    TIMEZONES=()
+    if command -v timedatectl >/dev/null 2>&1; then
+        mapfile -t TIMEZONES < <(timedatectl list-timezones 2>/dev/null || true)
+    fi
+    if [[ ${#TIMEZONES[@]} -eq 0 ]]; then
+        mapfile -t TIMEZONES < <(find /usr/share/zoneinfo -maxdepth 3 -type f \
+            ! -path '*/posix/*' ! -path '*/right/*' ! -path '*/Etc/*' \
+            ! -name '*.tab' ! -name '*.list' ! -name '*.zi' ! -name 'leapseconds' \
+            -printf '%P\n' | sort)
+    fi
+
+    if [[ "$USE_GUM" == "true" ]]; then
+        gum style --foreground "#abb2bf" "Search & select system timezone (Enter confirms):" >/dev/tty
+        SYS_TIMEZONE=$(printf '%s\n' "${TIMEZONES[@]}" | gum filter \
+            --placeholder "Type to search timezone (e.g. Kolkata)..." \
+            --height 16 \
+            --indicator.foreground "#61afef" \
+            --match.foreground "#98c379" \
+            --prompt.foreground "#61afef" \
+            2>/dev/tty)
+    else
+        TZ_DIALOG_ITEMS=()
+        for tz in "${TIMEZONES[@]}"; do
+            TZ_DIALOG_ITEMS+=("$tz" "Timezone")
+        done
+        SYS_TIMEZONE=$(dialog --clear --title "$DIALOG_TITLE" --default-item "Asia/Kolkata" \
+            --menu "Select timezone (press / to search, e.g. /kolkata -> Enter):" \
+            20 68 12 "${TZ_DIALOG_ITEMS[@]}" 2>&1 >/dev/tty </dev/tty)
+    fi
+
+    if [[ -z "$SYS_TIMEZONE" || ! -f "/usr/share/zoneinfo/${SYS_TIMEZONE}" ]]; then
+        echo "Invalid or missing timezone selection: '${SYS_TIMEZONE}'"
         exit 1
     fi
 
-    # 3. Storage Type Selector (SSD/NVMe vs HDD)
-    STORAGE_TYPE=$(dialog --clear --title "$DIALOG_TITLE" \
-        --radiolist "Select disk storage media type (determines mount optimizations & TRIM timers):" \
-        12 60 2 \
-        "SSD" "Solid State Drive or NVMe (enables discard=async & fstrim)" ON \
-        "HDD" "Mechanical Hard Disk Drive (optimized CoW compression, no discard)" OFF \
-        2>&1 >/dev/tty </dev/tty)
+    # 6. Keymap & Username
+    KEYMAP=$(tui_input "Console Keymap:" "us")
+    SYS_USER=$(tui_input "Primary Username:" "jeff")
 
-    # 4. Hostname Prompt
-    SYS_HOSTNAME=$(dialog --clear --title "$DIALOG_TITLE" \
-        --inputbox "Enter the system hostname:" 10 50 "arch-workstation" 2>&1 >/dev/tty </dev/tty)
-    [ -z "$SYS_HOSTNAME" ] && SYS_HOSTNAME="arch-workstation"
-
-    # 5. Timezone Prompt
-    DETECTED_TZ="UTC"
-    if command -v curl >/dev/null 2>&1; then
-        DETECTED_TZ=$(curl -s --connect-timeout 3 http://ip-api.com/line?fields=timezone 2>/dev/null || echo "UTC")
-        [[ -z "$DETECTED_TZ" || ! -f "/usr/share/zoneinfo/$DETECTED_TZ" ]] && DETECTED_TZ="UTC"
-    fi
-
-    SYS_TIMEZONE=$(dialog --clear --title "$DIALOG_TITLE" \
-        --inputbox "Enter your timezone (Region/City):" 10 50 "$DETECTED_TZ" 2>&1 >/dev/tty </dev/tty)
-    [ -z "$SYS_TIMEZONE" ] && SYS_TIMEZONE="UTC"
-
-    # 6. Keyboard Layout Prompt
-    KEYMAP=$(dialog --clear --title "$DIALOG_TITLE" \
-        --inputbox "Enter console keyboard keymap (e.g. us, de, fr):" 10 50 "us" 2>&1 >/dev/tty </dev/tty)
-    [ -z "$KEYMAP" ] && KEYMAP="us"
-
-    # 7. Username Prompt
-    SYS_USER=$(dialog --clear --title "$DIALOG_TITLE" \
-        --inputbox "Enter primary non-root username:" 10 50 "jeff" 2>&1 >/dev/tty </dev/tty)
-    [ -z "$SYS_USER" ] && SYS_USER="jeff"
-
-    # 8. User Password Prompts (Hidden + Confirmation)
+    # 7. User Password
     while true; do
-        PASS1=$(dialog --clear --title "$DIALOG_TITLE" --insecure --passwordbox "Enter password for user '$SYS_USER':" 10 50 2>&1 >/dev/tty </dev/tty)
-        PASS2=$(dialog --clear --title "$DIALOG_TITLE" --insecure --passwordbox "Confirm password for user '$SYS_USER':" 10 50 2>&1 >/dev/tty </dev/tty)
+        PASS1=$(tui_password "Password for '${SYS_USER}':")
+        PASS2=$(tui_password "Confirm password for '${SYS_USER}':")
         if [[ "$PASS1" == "$PASS2" && -n "$PASS1" ]]; then
             SYS_USER_PASS="$PASS1"
             break
+        fi
+        if [[ "$USE_GUM" == "true" ]]; then
+            gum style --foreground "#e06c75" "Passwords did not match or were empty. Try again." >/dev/tty
         else
-            dialog --title "$DIALOG_TITLE" --msgbox "Passwords do not match or empty. Please re-enter." 8 50 </dev/tty >/dev/tty
+            dialog --title "$DIALOG_TITLE" --msgbox "Passwords do not match or empty." 8 50 </dev/tty >/dev/tty
         fi
     done
 
-    # 9. Root Password Prompts (Hidden + Confirmation)
+    # 8. Root Password
     while true; do
-        ROOT_PASS1=$(dialog --clear --title "$DIALOG_TITLE" --insecure --passwordbox "Enter root password (or press Enter to match user password):" 10 50 2>&1 >/dev/tty </dev/tty)
+        ROOT_PASS1=$(tui_password "Root password (leave empty to match '${SYS_USER}'):")
         if [[ -z "$ROOT_PASS1" ]]; then
             SYS_ROOT_PASS="$SYS_USER_PASS"
             break
         fi
-        ROOT_PASS2=$(dialog --clear --title "$DIALOG_TITLE" --insecure --passwordbox "Confirm root password:" 10 50 2>&1 >/dev/tty </dev/tty)
+        ROOT_PASS2=$(tui_password "Confirm root password:")
         if [[ "$ROOT_PASS1" == "$ROOT_PASS2" ]]; then
             SYS_ROOT_PASS="$ROOT_PASS1"
             break
+        fi
+        if [[ "$USE_GUM" == "true" ]]; then
+            gum style --foreground "#e06c75" "Root passwords did not match. Try again." >/dev/tty
         else
-            dialog --title "$DIALOG_TITLE" --msgbox "Root passwords do not match. Please re-enter." 8 50 </dev/tty >/dev/tty
+            dialog --title "$DIALOG_TITLE" --msgbox "Root passwords do not match." 8 50 </dev/tty >/dev/tty
         fi
     done
 
-    # 10. Optional Windows VM Quick-Launcher Toggle
+    # 9. Optional Windows 11 VM Quick-Launcher
     INSTALL_WINDOWS_VM="no"
-    if dialog --clear --title "$DIALOG_TITLE" \
-        --yesno "Install hardware-accelerated Windows 11 VM quick-launcher (dockurr/windows + KVM + FreeRDP) alongside virt-manager?" 10 65 </dev/tty >/dev/tty; then
-        INSTALL_WINDOWS_VM="yes"
+    if [[ "$USE_GUM" == "true" ]]; then
+        if gum confirm --default=true \
+            --prompt.foreground "#d8dee9" \
+            --selected.background "#61afef" \
+            --selected.foreground "#1e222a" \
+            "Install Windows 11 VM quick-launcher (KVM + FreeRDP) alongside virt-manager?" \
+            </dev/tty 2>/dev/tty; then
+            INSTALL_WINDOWS_VM="yes"
+        fi
+    else
+        if dialog --clear --title "$DIALOG_TITLE" \
+            --yesno "Install Windows 11 VM quick-launcher (KVM + FreeRDP) alongside virt-manager?" 9 65 </dev/tty >/dev/tty; then
+            INSTALL_WINDOWS_VM="yes"
+        fi
     fi
 fi
 
-clear
-echo "======================================================================"
-echo " Starting Installation with Configuration:"
-echo " Target Disk:    $TARGET_DISK"
-echo " Storage Type:   $STORAGE_TYPE"
-echo " Hostname:       $SYS_HOSTNAME"
-echo " Timezone:       $SYS_TIMEZONE"
-echo " Keymap:         $KEYMAP"
-echo " Username:       $SYS_USER"
-echo " Windows VM:     $INSTALL_WINDOWS_VM"
-echo "======================================================================"
-sleep 2
+if [[ "$USE_GUM" == "true" && "$AUTO_INSTALL" != "1" ]]; then
+    echo "" >/dev/tty
+    gum style \
+        --border rounded \
+        --border-foreground "#61afef" \
+        --foreground "#d8dee9" \
+        --padding "1 2" \
+        "Install Summary" \
+        "Target Disk : ${TARGET_DISK} (${STORAGE_TYPE})" \
+        "Hostname    : ${SYS_HOSTNAME}" \
+        "Timezone    : ${SYS_TIMEZONE} | Keymap: ${KEYMAP}" \
+        "Username    : ${SYS_USER} | Windows VM: ${INSTALL_WINDOWS_VM}" >/dev/tty
+    echo "" >/dev/tty
+else
+    clear 2>/dev/null || true
+    echo "======================================================================"
+    echo " Starting Installation with Configuration:"
+    echo " Target Disk:    $TARGET_DISK ($STORAGE_TYPE)"
+    echo " Hostname:       $SYS_HOSTNAME"
+    echo " Timezone:       $SYS_TIMEZONE"
+    echo " Keymap:         $KEYMAP"
+    echo " Username:       $SYS_USER"
+    echo " Windows VM:     $INSTALL_WINDOWS_VM"
+    echo "======================================================================"
+fi
 
-# 11. Partitioning Disk
-echo "-> Unmounting any existing target partitions..."
-swapoff -a 2>/dev/null || true
-umount -R /mnt 2>/dev/null || true
+# Determine mount options and partition naming
+if [[ "$STORAGE_TYPE" == "SSD" ]]; then
+    MOUNT_OPTS="noatime,compress=zstd:1,discard=async"
+else
+    MOUNT_OPTS="noatime,compress=zstd:1"
+fi
 
-echo "-> Wiping partition table and filesystem signatures on $TARGET_DISK..."
-wipefs -af "$TARGET_DISK"
-sgdisk -Z "$TARGET_DISK"
-sgdisk -o "$TARGET_DISK"
-
-echo "-> Creating GPT partitions: 512MiB EFI System Partition and Btrfs root..."
-sgdisk -n 1:0:+512M -t 1:ef00 -c 1:"EFI System Partition" "$TARGET_DISK"
-sgdisk -n 2:0:0     -t 2:8300 -c 2:"Arch Linux Root" "$TARGET_DISK"
-
-# Determine partition naming convention (nvme0n1p1 vs sda1)
 if [[ "$TARGET_DISK" =~ [0-9]$ ]]; then
     EFI_PART="${TARGET_DISK}p1"
     ROOT_PART="${TARGET_DISK}p2"
@@ -187,67 +375,53 @@ else
     ROOT_PART="${TARGET_DISK}2"
 fi
 
-# Ensure kernel recognizes new partition layout
-partprobe "$TARGET_DISK" || true
-sleep 2
+partition_and_mount() {
+    swapoff -a 2>/dev/null || true
+    umount -R /mnt 2>/dev/null || true
 
-echo "-> Formatting EFI partition as FAT32 ($EFI_PART)..."
-mkfs.fat -F32 -n "EFI" "$EFI_PART"
+    wipefs -af "$TARGET_DISK"
+    sgdisk -Z "$TARGET_DISK"
+    sgdisk -o "$TARGET_DISK"
+    sgdisk -n 1:0:+512M -t 1:ef00 -c 1:"EFI System Partition" "$TARGET_DISK"
+    sgdisk -n 2:0:0     -t 2:8300 -c 2:"Arch Linux Root" "$TARGET_DISK"
 
-echo "-> Formatting Root partition as Btrfs ($ROOT_PART)..."
-mkfs.btrfs -f -L "arch-root" "$ROOT_PART"
+    partprobe "$TARGET_DISK" || true
+    sleep 2
 
-# 12. Create Btrfs Subvolumes
-echo "-> Creating Btrfs subvolumes (@, @home, @snapshots, @log, @pkg, @libvirt)..."
-mount "$ROOT_PART" /mnt
-btrfs subvolume create /mnt/@
-btrfs subvolume create /mnt/@home
-btrfs subvolume create /mnt/@snapshots
-btrfs subvolume create /mnt/@log
-btrfs subvolume create /mnt/@pkg
-btrfs subvolume create /mnt/@libvirt
-umount /mnt
+    mkfs.fat -F32 -n "EFI" "$EFI_PART"
+    mkfs.btrfs -f -L "arch-root" "$ROOT_PART"
 
-# 13. Determine Mount Options & Mount Hierarchy
-if [[ "$STORAGE_TYPE" == "SSD" ]]; then
-    MOUNT_OPTS="noatime,compress=zstd:1,discard=async"
-else
-    MOUNT_OPTS="noatime,compress=zstd:1"
-fi
+    mount "$ROOT_PART" /mnt
+    btrfs subvolume create /mnt/@
+    btrfs subvolume create /mnt/@home
+    btrfs subvolume create /mnt/@snapshots
+    btrfs subvolume create /mnt/@log
+    btrfs subvolume create /mnt/@pkg
+    btrfs subvolume create /mnt/@libvirt
+    umount /mnt
 
-echo "-> Mounting subvolume layout using options: $MOUNT_OPTS..."
-mount -o "${MOUNT_OPTS},subvol=@" "$ROOT_PART" /mnt
+    mount -o "${MOUNT_OPTS},subvol=@" "$ROOT_PART" /mnt
+    mkdir -p /mnt/{boot/efi,home,.snapshots,var/log,var/cache/pacman/pkg,var/lib/libvirt/images}
+    mount -o "${MOUNT_OPTS},subvol=@home" "$ROOT_PART" /mnt/home
+    mount -o "${MOUNT_OPTS},subvol=@snapshots" "$ROOT_PART" /mnt/.snapshots
+    mount -o "${MOUNT_OPTS},subvol=@log" "$ROOT_PART" /mnt/var/log
+    mount -o "${MOUNT_OPTS},subvol=@pkg" "$ROOT_PART" /mnt/var/cache/pacman/pkg
+    mount -o "${MOUNT_OPTS},subvol=@libvirt" "$ROOT_PART" /mnt/var/lib/libvirt/images
 
-mkdir -p /mnt/{boot/efi,home,.snapshots,var/log,var/cache/pacman/pkg,var/lib/libvirt/images}
+    chattr +C /mnt/var/lib/libvirt/images
+    mount "$EFI_PART" /mnt/boot/efi
+}
 
-mount -o "${MOUNT_OPTS},subvol=@home" "$ROOT_PART" /mnt/home
-mount -o "${MOUNT_OPTS},subvol=@snapshots" "$ROOT_PART" /mnt/.snapshots
-mount -o "${MOUNT_OPTS},subvol=@log" "$ROOT_PART" /mnt/var/log
-mount -o "${MOUNT_OPTS},subvol=@pkg" "$ROOT_PART" /mnt/var/cache/pacman/pkg
-mount -o "${MOUNT_OPTS},subvol=@libvirt" "$ROOT_PART" /mnt/var/lib/libvirt/images
+export -f partition_and_mount
+export TARGET_DISK EFI_PART ROOT_PART MOUNT_OPTS
 
-echo "-> Disabling CoW for VM disk storage (@libvirt) via chattr +C..."
-chattr +C /mnt/var/lib/libvirt/images
+run_stage "Partitioning disk & creating Btrfs subvolumes..." bash -c partition_and_mount
+run_stage "Pacstrapping base Arch Linux packages to /mnt..." pacstrap -K /mnt \
+    base base-devel linux linux-headers linux-firmware btrfs-progs networkmanager
 
-echo "-> Mounting EFI partition..."
-mount "$EFI_PART" /mnt/boot/efi
-
-# 14. Pacstrap Base System
-echo "-> Pacstrapping base packages to /mnt..."
-pacstrap -K /mnt \
-    base \
-    base-devel \
-    linux \
-    linux-headers \
-    linux-firmware \
-    btrfs-progs \
-    networkmanager
-
-# 15. Generate /mnt/etc/fstab
 echo "-> Generating /etc/fstab with UUIDs..."
 genfstab -U /mnt >> /mnt/etc/fstab
 
-# 16. Configure ZRAM
 echo "-> Configuring dynamic ZRAM swap via zram-generator..."
 mkdir -p /mnt/etc/systemd
 cat << 'EOF' > /mnt/etc/systemd/zram-generator.conf
@@ -256,13 +430,11 @@ zram-size = ram
 compression-algorithm = zstd
 EOF
 
-# 17. Prepare Chroot Setup Payload
 CHROOT_STAGE_DIR="${CHROOT_STAGE_DIR:-/root/arch-hyprland}"
-echo "-> Copying installation codebase and configurations into target ${CHROOT_STAGE_DIR}..."
+echo "-> Copying installation codebase into target ${CHROOT_STAGE_DIR}..."
 mkdir -p "/mnt${CHROOT_STAGE_DIR}"
 cp -a "${SCRIPT_DIR}/." "/mnt${CHROOT_STAGE_DIR}/"
 
-# Save installation configuration parameters
 cat << EOF > "/mnt${CHROOT_STAGE_DIR}/install.conf"
 TARGET_DISK="$TARGET_DISK"
 EFI_PART="$EFI_PART"
@@ -278,18 +450,13 @@ SYS_ROOT_PASS="$SYS_ROOT_PASS"
 INSTALL_WINDOWS_VM="$INSTALL_WINDOWS_VM"
 CHROOT_STAGE_DIR="$CHROOT_STAGE_DIR"
 EOF
-
 chmod 600 "/mnt${CHROOT_STAGE_DIR}/install.conf"
 
-# 18. Execute Post-Install Configuration in Chroot
-echo "-> Entering arch-chroot to complete system configuration..."
-arch-chroot /mnt /bin/bash "${CHROOT_STAGE_DIR}/chroot-setup.sh"
+run_stage "Running chroot-setup.sh inside /mnt..." arch-chroot /mnt /bin/bash "${CHROOT_STAGE_DIR}/chroot-setup.sh"
 
-# 19. Copy Install Log to Target System
 echo "-> Preserving installation log in /mnt/var/log/arch-hyprland-install.log..."
 cp "$LOG_FILE" /mnt/var/log/arch-hyprland-install.log 2>/dev/null || true
 
-# 20. Clean Unmount
 echo "-> Unmounting target filesystems..."
 umount -R /mnt 2>/dev/null || true
 
@@ -302,6 +469,10 @@ echo "You can now reboot into your new OneDark Hyprland workstation."
 echo "Remove the installation media and reboot with: reboot"
 echo ""
 
-if [[ "$AUTO_INSTALL" != "1" ]] && command -v dialog >/dev/null 2>&1; then
-    dialog --title "$DIALOG_TITLE" --yesno "Installation complete! Would you like to reboot the system now?" 8 60 </dev/tty >/dev/tty && reboot || true
+if [[ "$AUTO_INSTALL" != "1" ]]; then
+    if [[ "$USE_GUM" == "true" ]]; then
+        gum confirm --default=false "Installation complete! Reboot now?" </dev/tty 2>/dev/tty && reboot || true
+    elif command -v dialog >/dev/null 2>&1; then
+        dialog --title "$DIALOG_TITLE" --yesno "Installation complete! Would you like to reboot the system now?" 8 60 </dev/tty >/dev/tty && reboot || true
+    fi
 fi

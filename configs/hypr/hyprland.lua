@@ -203,6 +203,24 @@ hl.window_rule({
 })
 
 hl.window_rule({
+    name    = "time-machine-popup",
+    match   = { class = "^(time-machine)$" },
+    float   = true,
+    pin     = true,
+    no_anim = true,
+    move    = "(monitor_w-380) 34",
+})
+
+hl.window_rule({
+    name    = "xray-inspector-window",
+    match   = { class = "^(xray-inspector)$" },
+    float   = true,
+    size    = "780 520",
+    center  = true,
+    opacity = "0.94 0.88",
+})
+
+hl.window_rule({
     name   = "float-blueman",
     match  = { class = "^(blueman-manager)$" },
     float  = true,
@@ -329,6 +347,7 @@ hl.bind(mainMod .. " + SHIFT + W",       hl.dsp.exec_cmd("/usr/local/bin/bing-wa
 hl.bind(mainMod .. " + ESCAPE",          hl.dsp.exec_cmd("hyprctl reload"))
 hl.bind(mainMod .. " + SHIFT + P",       hl.dsp.exec_cmd("killall -SIGUSR1 waybar"))
 hl.bind(mainMod .. " + SHIFT + L",       hl.dsp.exec_cmd("hyprlock"))
+hl.bind(mainMod .. " + SHIFT + SLASH",   hl.dsp.exec_cmd("/usr/local/bin/desktop-xray"))
 hl.bind(mainMod .. " + N",               hl.dsp.exec_cmd("swaync-client -t -sw"))
 hl.bind(mainMod .. " + PRINT",           hl.dsp.exec_cmd("mkdir -p \"$HOME/Pictures/Screenshots\" && grim -g \"$(slurp)\" - | satty -f - -o \"$HOME/Pictures/Screenshots/screenshot-$(date +%F_%H-%M-%S).png\""))
 hl.bind("Print",                         hl.dsp.exec_cmd("mkdir -p \"$HOME/Pictures/Screenshots\" && grim \"$HOME/Pictures/Screenshots/screenshot-$(date +%F_%H-%M-%S).png\""))

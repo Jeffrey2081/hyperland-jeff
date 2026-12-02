@@ -22,6 +22,7 @@
     "cpu",
     "network",
     "bluetooth",
+    "custom/timemachine",
     "custom/notification",
     "custom/power"
   ],
@@ -70,6 +71,12 @@
     "on-click": "swaync-client -t -sw",
     "on-click-right": "swaync-client -d -sw",
     "escape": true
+  },
+
+  "custom/timemachine": {
+    "format": "󰁯",
+    "tooltip-format": "Time-Machine Snapshots (Btrfs / Snapper)",
+    "on-click": "/usr/local/bin/time-machine"
   },
 
   "custom/vm_status": {
